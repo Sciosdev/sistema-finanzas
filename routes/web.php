@@ -127,6 +127,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
         Route::get('flujo-planeado', [PlannedPaymentController::class, 'index'])->name('planned.index');
         Route::post('flujo-planeado', [PlannedPaymentController::class, 'store'])->name('planned.store');
+        Route::get('flujo-planeado/copiar', [PlannedPaymentController::class, 'previewCopyMonth'])->name('planned.copy-preview');
         Route::post('flujo-planeado/copiar', [PlannedPaymentController::class, 'copyMonth'])->name('planned.copy');
         Route::post('flujo-planeado/actualizacion-masiva-cobro', [PlannedPaymentController::class, 'bulkAutomaticCharge'])->name('planned.bulk-automatic-charge');
         Route::put('flujo-planeado/{payment}', [PlannedPaymentController::class, 'update'])->name('planned.update');

@@ -398,19 +398,18 @@
         <h4 class="card-title mb-0">Copiar flujo como plantilla</h4>
     </div>
     <div class="card-body">
-        <form method="POST" action="{{ route('finance.planned.copy') }}" class="row g-3 align-items-end">
-            @csrf
+        <form method="GET" action="{{ route('finance.planned.copy-preview') }}" class="row g-3 align-items-end">
             <div class="col-md-3">
-                <label class="form-label">Mes origen</label>
-                <input type="month" name="source_month" class="form-control" value="{{ $monthValue }}" required>
+                <label for="template-source-month" class="form-label">Mes origen</label>
+                <input type="month" id="template-source-month" name="source_month" class="form-control" value="{{ $monthValue }}" required>
             </div>
             <div class="col-md-3">
-                <label class="form-label">Copiar a</label>
-                <input type="month" name="target_month" class="form-control" value="{{ $nextMonthValue }}" required>
+                <label for="template-target-month" class="form-label">Copiar a</label>
+                <input type="month" id="template-target-month" name="target_month" class="form-control" value="{{ $nextMonthValue }}" required>
             </div>
             <div class="col-md-6 d-flex justify-content-end">
                 <button type="submit" class="btn btn-outline-primary">
-                    <i data-lucide="copy" class="me-1"></i>Copiar mes
+                    <i data-lucide="clipboard-list" class="me-1"></i>Revisar plantilla
                 </button>
             </div>
         </form>

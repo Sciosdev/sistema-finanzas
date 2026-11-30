@@ -17,14 +17,22 @@ use App\Services\Finance\FinanceDeletionSnapshotService;
 use App\Services\Finance\FinanceSummaryService;
 use App\Support\FinanceMonth;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PlannedPaymentController extends Controller
 {
     use PreparesFinanceData;
+
+    private const COPY_MONTH_RULES = [
+        'source_month' => ['required', 'date_format:Y-m'],
+        'target_month' => ['required', 'date_format:Y-m', 'different:source_month'],
+    ];
 
     public function __construct(
         private readonly FinanceCatalogService $catalogs,
@@ -243,81 +251,137 @@ class PlannedPaymentController extends Controller
         return $response;
     }
 
+    public function previewCopyMonth(Request $request)
+    {
+        $user = $request->user();
+        $data = $request->validate(self::COPY_MONTH_RULES);
+        $sourceMonth = FinanceMonth::parse($data['source_month']);
+        $targetMonth = FinanceMonth::parse($data['target_month']);
+
+        $inTarget = DB::table('finance_planned_payments as target')
+            ->selectRaw('1')
+            ->where('target.user_id', $user->id)
+            ->whereDate('target.period_month', $targetMonth->toDateString())
+            ->whereColumn('target.name', 'finance_planned_payments.name')
+            ->limit(1);
+
+        $payments = $this->copySourcePayments($user->id, $sourceMonth)
+            ->whereNull('credit_installment_id')
+            ->with('account:id,name')
+            ->select('finance_planned_payments.*')
+            ->selectSub($inTarget, 'already_in_target')
+            ->get();
+
+        foreach ($payments as $payment) {
+            $payment->template_due_date = $this->copyDueDate($payment, $targetMonth);
+        }
+
+        return view('finance.planned.copy-preview', compact('sourceMonth', 'targetMonth', 'payments'));
+    }
+
     public function copyMonth(Request $request)
     {
         $user = $request->user();
         $this->catalogs->ensureForUser($user);
 
-        $data = $request->validate([
-            'source_month' => ['required', 'date_format:Y-m'],
-            'target_month' => ['required', 'date_format:Y-m', 'different:source_month'],
+        $data = $request->validate(self::COPY_MONTH_RULES + [
+            'reviewed' => ['sometimes', 'accepted'],
+            'selected' => ['required_with:reviewed', 'array', 'list', 'min:1'],
+            'selected.*' => ['integer', 'min:1', 'distinct'],
+            'drafts' => ['sometimes', 'array'],
+        ], [
+            'selected.required_with' => 'Selecciona al menos un pago para copiar.',
+            'selected.min' => 'Selecciona al menos un pago para copiar.',
         ]);
-
         $sourceMonth = FinanceMonth::parse($data['source_month']);
         $targetMonth = FinanceMonth::parse($data['target_month']);
-        $copied = 0;
-        $skipped = 0;
+        $selected = $data['selected'] ?? null;
 
-        $payments = PlannedPayment::where('user_id', $user->id)
-            ->whereDate('period_month', $sourceMonth->toDateString())
-            ->orderByRaw('due_date is null, due_date asc')
-            ->orderBy('name')
-            ->get();
+        $drafts = $selected === null ? [] : (Validator::make(
+            ['drafts' => array_intersect_key($data['drafts'] ?? [], array_flip($selected))],
+            [
+                'drafts.*' => ['array:amount,due_date'],
+                'drafts.*.amount' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:999999999999.99'],
+                'drafts.*.due_date' => ['nullable', 'date_format:Y-m-d'],
+            ],
+            [
+                'drafts.*.amount.*' => 'Escribe un importe válido, mayor a cero y con hasta dos decimales.',
+                'drafts.*.due_date.date_format' => 'Escribe una fecha de vencimiento válida.',
+            ],
+        )->validate()['drafts'] ?? []);
 
-        foreach ($payments as $payment) {
-            // La mensualidad ya aparece por sí sola en Flujo planeado.
-            if ($payment->credit_installment_id) {
-                $skipped++;
-
-                continue;
+        [$copied, $skipped] = DB::transaction(function () use ($user, $sourceMonth, $targetMonth, $selected, $drafts) {
+            // Serializa las copias del mismo usuario para evitar duplicados al reintentar.
+            $user->newQuery()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $source = $this->copySourcePayments($user->id, $sourceMonth);
+            if ($selected !== null) {
+                $source->whereIn('id', $selected)->whereNull('credit_installment_id');
             }
 
-            $exists = PlannedPayment::where('user_id', $user->id)
-                ->whereDate('period_month', $targetMonth->toDateString())
-                ->where('name', $payment->name)
-                ->exists();
-
-            if ($exists) {
-                $skipped++;
-
-                continue;
+            $payments = $source->lockForUpdate()->get();
+            if ($selected !== null && $payments->count() !== count($selected)) {
+                throw ValidationException::withMessages([
+                    'selected' => 'Algún pago seleccionado ya no está disponible en el mes origen. Revisa la plantilla de nuevo.',
+                ]);
             }
 
-            $dueDate = null;
-            if ($payment->due_date) {
-                $dueDate = $targetMonth->copy()
-                    ->day(min($payment->due_date->day, $targetMonth->daysInMonth))
-                    ->toDateString();
+            $target = PlannedPayment::where('user_id', $user->id)
+                ->whereDate('period_month', $targetMonth->toDateString());
+            $copied = 0;
+            $skipped = 0;
+            foreach ($payments as $payment) {
+                if ($payment->credit_installment_id || (clone $target)->where('name', $payment->name)->exists()) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                $draft = $drafts[$payment->id] ?? [];
+                $copy = PlannedPayment::create([
+                    'user_id' => $user->id,
+                    'period_month' => $targetMonth->toDateString(),
+                    'due_date' => array_key_exists('due_date', $draft) ? $draft['due_date'] : $this->copyDueDate($payment, $targetMonth),
+                    'name' => $payment->name,
+                    'amount' => $draft['amount'] ?? $payment->amount,
+                    'paid_amount' => 0,
+                    'status' => 'pending',
+                    'account_id' => $payment->account_id,
+                    'category_id' => $payment->category_id,
+                    'person_id' => $payment->person_id,
+                    'is_credit' => $payment->is_credit,
+                    'is_san_juan' => $payment->is_san_juan,
+                    'is_automatic_charge' => $payment->is_automatic_charge,
+                    'is_forced_charge_window' => $payment->is_forced_charge_window,
+                    'charge_window_before_days' => $payment->charge_window_before_days,
+                    'charge_window_after_days' => $payment->charge_window_after_days,
+                    'notes' => $payment->notes,
+                ]);
+
+                $this->plannedSeries->linkNewCopy($copy);
+                $copied++;
             }
 
-            $copy = PlannedPayment::create([
-                'user_id' => $user->id,
-                'period_month' => $targetMonth->toDateString(),
-                'due_date' => $dueDate,
-                'name' => $payment->name,
-                'amount' => $payment->amount,
-                'paid_amount' => 0,
-                'status' => 'pending',
-                'account_id' => $payment->account_id,
-                'category_id' => $payment->category_id,
-                'person_id' => $payment->person_id,
-                'is_credit' => $payment->is_credit,
-                'is_san_juan' => $payment->is_san_juan,
-                'is_automatic_charge' => $payment->is_automatic_charge,
-                'is_forced_charge_window' => $payment->is_forced_charge_window,
-                'charge_window_before_days' => $payment->charge_window_before_days,
-                'charge_window_after_days' => $payment->charge_window_after_days,
-                'notes' => $payment->notes,
-            ]);
-
-            $this->plannedSeries->linkNewCopy($copy);
-
-            $copied++;
-        }
+            return [$copied, $skipped];
+        });
 
         return redirect()
             ->route('finance.planned.index', ['month' => $targetMonth->format('Y-m')])
             ->with('success', "Flujo copiado: {$copied} pagos agregados, {$skipped} omitidos (ya existían o están incluidos en Créditos).");
+    }
+
+    private function copySourcePayments(int $userId, Carbon $sourceMonth): Builder
+    {
+        return PlannedPayment::where('user_id', $userId)
+            ->whereDate('period_month', $sourceMonth->toDateString())
+            ->orderByRaw('due_date is null, due_date asc')
+            ->orderBy('name');
+    }
+
+    private function copyDueDate(PlannedPayment $payment, Carbon $targetMonth): ?string
+    {
+        return $payment->due_date
+            ? $targetMonth->copy()->day(min($payment->due_date->day, $targetMonth->daysInMonth))->toDateString()
+            : null;
     }
 
     public function bulkAutomaticCharge(Request $request)
