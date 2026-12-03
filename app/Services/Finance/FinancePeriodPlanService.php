@@ -95,6 +95,7 @@ class FinancePeriodPlanService
         $nextEnd = $nextStart->copy()->endOfMonth();
 
         $income = ExpectedIncome::where('user_id', $user->id)
+            ->includedInForecast()
             ->whereIn('status', ['pending', 'partial'])
             ->whereNotNull('due_date')
             ->whereDate('due_date', '>=', $nextStart->toDateString())

@@ -431,7 +431,7 @@ class FinanceReportController extends Controller
             $remaining = round(max(0, $amount - $receivedAmount), 2);
             $received += $receivedAmount;
 
-            if ($remaining <= 0) {
+            if ($remaining <= 0 || $income->exclude_from_forecast) {
                 continue;
             }
 

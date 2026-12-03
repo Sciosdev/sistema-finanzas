@@ -502,6 +502,7 @@ class FinanceSummaryService
     private function nextExpectedIncomes(User $user, Carbon $start, Carbon $end): Collection
     {
         $expectedIncomes = ExpectedIncome::with(['category', 'person', 'payments'])
+            ->includedInForecast()
             ->where('user_id', $user->id)
             ->whereBetween('period_month', [$start->toDateString(), $end->toDateString()])
             ->whereIn('status', ['pending', 'partial', 'overdue'])

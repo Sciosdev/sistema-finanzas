@@ -170,7 +170,7 @@ class FinanceDecisionPlanService
 
     private function expectedIncomesWithinHorizon(User $user, Carbon $start, Carbon $horizonEnd): Collection
     {
-        $manual = ExpectedIncome::query()
+        $manual = ExpectedIncome::includedInForecast()
             ->where('user_id', $user->id)
             ->whereIn('status', ['pending', 'partial'])
             ->whereNotNull('due_date')

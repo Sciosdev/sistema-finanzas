@@ -145,6 +145,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
         Route::get('ingresos-esperados', [ExpectedIncomeController::class, 'index'])->name('expected-incomes.index');
         Route::post('ingresos-esperados', [ExpectedIncomeController::class, 'store'])->name('expected-incomes.store');
+        Route::get('ingresos-esperados/copiar', [ExpectedIncomeController::class, 'previewCopyMonth'])->name('expected-incomes.copy-preview');
         Route::post('ingresos-esperados/copiar', [ExpectedIncomeController::class, 'copyMonth'])->name('expected-incomes.copy');
         Route::put('ingresos-esperados/{income}', [ExpectedIncomeController::class, 'update'])->name('expected-incomes.update');
         Route::get('ingresos-esperados/{income}/vincular', [ExpectedIncomeController::class, 'link'])->name('expected-incomes.link');

@@ -3,6 +3,7 @@
 namespace App\Models\Finance;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -25,6 +26,7 @@ class ExpectedIncome extends Model
         'person_id',
         'movement_id',
         'is_rent',
+        'exclude_from_forecast',
         'notes',
         'import_key',
     ];
@@ -38,7 +40,13 @@ class ExpectedIncome extends Model
             'amount' => 'decimal:2',
             'received_amount' => 'decimal:2',
             'is_rent' => 'boolean',
+            'exclude_from_forecast' => 'boolean',
         ];
+    }
+
+    public function scopeIncludedInForecast(Builder $query): Builder
+    {
+        return $query->where('exclude_from_forecast', false);
     }
 
     public function user(): BelongsTo

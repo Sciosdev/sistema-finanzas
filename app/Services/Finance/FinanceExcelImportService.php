@@ -411,7 +411,7 @@ class FinanceExcelImportService
     {
         DailyCut::where('user_id', $user->id)->whereNotNull('import_key')->delete();
         PlannedPayment::where('user_id', $user->id)->whereNotNull('import_key')->delete();
-        ExpectedIncome::where('user_id', $user->id)->whereNotNull('import_key')->delete();
+        ExpectedIncome::where('user_id', $user->id)->where('import_key', 'like', 'excel:%')->delete();
         Movement::where('user_id', $user->id)->whereNotNull('import_key')->delete();
     }
 

@@ -45,7 +45,7 @@
     <div class="col-xl-4 col-md-6">
         <div class="card mb-0 h-100">
             <div class="card-body">
-                <p class="text-muted mb-1">Ingresos esperados serán estos</p>
+                <p class="text-muted mb-1">Ingresos previstos del mes</p>
                 <h4 class="fw-semibold text-primary mb-0">{{ $money($incomeTotals['expected'] ?? 0) }}</h4>
             </div>
         </div>
@@ -55,6 +55,9 @@
             <div class="card-body">
                 <p class="text-muted mb-1">Por cobrar todavía</p>
                 <h4 class="fw-semibold text-warning mb-0">{{ $money($incomeTotals['pending'] ?? 0) }}</h4>
+                @if ($incomeTotals['excluded'] > 0)
+                    <div class="small text-muted mt-2">Fuera del pronóstico por cobrar: {{ $money($incomeTotals['excluded']) }}</div>
+                @endif
             </div>
         </div>
     </div>
@@ -73,8 +76,7 @@
         <h4 class="card-title mb-0">Copiar ingresos como plantilla</h4>
     </div>
     <div class="card-body">
-        <form method="POST" action="{{ route('finance.expected-incomes.copy') }}" class="row g-3 align-items-end">
-            @csrf
+        <form method="GET" action="{{ route('finance.expected-incomes.copy-preview') }}" class="row g-3 align-items-end">
             <div class="col-md-3">
                 <label class="form-label">Mes origen</label>
                 <input type="month" name="source_month" class="form-control" value="{{ $monthValue }}" required>
@@ -85,7 +87,7 @@
             </div>
             <div class="col-md-6 d-flex justify-content-end">
                 <button type="submit" class="btn btn-outline-primary">
-                    <i data-lucide="copy" class="me-1"></i>Copiar mes
+                    <i data-lucide="list-checks" class="me-1"></i>Revisar ingresos para copiar
                 </button>
             </div>
         </form>
@@ -158,6 +160,10 @@
                     </div>
                 </div>
                 <div class="col-12 d-flex justify-content-end">
+                    <label class="form-check me-auto">
+                        <input class="form-check-input" type="checkbox" name="exclude_from_forecast" value="1" @checked(old('exclude_from_forecast'))>
+                        Mantener por cobrar y excluir del pronóstico
+                    </label>
                     <button type="submit" class="btn btn-primary">
                         <i data-lucide="plus" class="me-1"></i>Agregar
                     </button>
@@ -208,6 +214,9 @@
                             <td>{{ $income['due_date']?->format('Y-m-d') ?? '-' }}</td>
                             <td>
                                 {{ $income['name'] }}
+                                @if ($income['exclude_from_forecast'])
+                                    <span class="badge badge-soft-secondary ms-1">Fuera del pronóstico</span>
+                                @endif
                                 @if ($income['is_rent'])
                                     <span class="badge badge-soft-success ms-1">Renta</span>
                                 @endif
@@ -325,6 +334,13 @@
                                                     <input class="form-check-input" type="checkbox" value="1" name="is_rent" id="income-rent-{{ $income['id'] }}" @checked(old('is_rent', $income['is_rent']))>
                                                     <label class="form-check-label" for="income-rent-{{ $income['id'] }}">Renta</label>
                                                 </div>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <input type="hidden" name="exclude_from_forecast" value="0">
+                                                <label class="form-check">
+                                                    <input class="form-check-input" type="checkbox" name="exclude_from_forecast" value="1" @checked(old('exclude_from_forecast', $income['exclude_from_forecast']))>
+                                                    Mantener por cobrar y excluir del pronóstico
+                                                </label>
                                             </div>
                                             <div class="col-md-7">
                                                 <label class="form-label">Notas</label>

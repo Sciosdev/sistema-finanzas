@@ -261,6 +261,7 @@ class FinanceProjectionService
         $overdueItems = [];
 
         $incomes = ExpectedIncome::where('user_id', $user->id)
+            ->includedInForecast()
             ->whereIn('status', ['pending', 'partial', 'overdue'])
             ->orderBy('due_date')
             ->orderBy('id')

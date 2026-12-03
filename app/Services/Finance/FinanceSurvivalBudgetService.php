@@ -102,7 +102,7 @@ class FinanceSurvivalBudgetService
 
     private function nextIncome(User $user, Carbon $start): ?array
     {
-        return ExpectedIncome::query()
+        return ExpectedIncome::includedInForecast()
             ->where('user_id', $user->id)
             ->whereIn('status', ['pending', 'partial'])
             ->whereNotNull('due_date')
