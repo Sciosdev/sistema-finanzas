@@ -265,8 +265,7 @@ class PlannedPaymentController extends Controller
             ->whereColumn('target.name', 'finance_planned_payments.name')
             ->limit(1);
 
-        $payments = $this->copySourcePayments($user->id, $sourceMonth)
-            ->whereNull('credit_installment_id')
+        $payments = $this->copySourcePayments($user->id, $sourceMonth, $targetMonth)
             ->with('account:id,name')
             ->select('finance_planned_payments.*')
             ->selectSub($inTarget, 'already_in_target')
@@ -313,9 +312,9 @@ class PlannedPaymentController extends Controller
         [$copied, $skipped] = DB::transaction(function () use ($user, $sourceMonth, $targetMonth, $selected, $drafts) {
             // Serializa las copias del mismo usuario para evitar duplicados al reintentar.
             $user->newQuery()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            $source = $this->copySourcePayments($user->id, $sourceMonth);
+            $source = $this->copySourcePayments($user->id, $sourceMonth, $targetMonth);
             if ($selected !== null) {
-                $source->whereIn('id', $selected)->whereNull('credit_installment_id');
+                $source->whereIn('id', $selected);
             }
 
             $payments = $source->lockForUpdate()->get();
@@ -330,7 +329,7 @@ class PlannedPaymentController extends Controller
             $copied = 0;
             $skipped = 0;
             foreach ($payments as $payment) {
-                if ($payment->credit_installment_id || (clone $target)->where('name', $payment->name)->exists()) {
+                if ((clone $target)->where('name', $payment->name)->exists()) {
                     $skipped++;
 
                     continue;
@@ -366,15 +365,32 @@ class PlannedPaymentController extends Controller
 
         return redirect()
             ->route('finance.planned.index', ['month' => $targetMonth->format('Y-m')])
-            ->with('success', "Flujo copiado: {$copied} pagos agregados, {$skipped} omitidos (ya existían o están incluidos en Créditos).");
+            ->with('success', "Flujo copiado: {$copied} pagos agregados, {$skipped} ya existentes en el destino.");
     }
 
-    private function copySourcePayments(int $userId, Carbon $sourceMonth): Builder
+    private function copySourcePayments(int $userId, Carbon $sourceMonth, Carbon $targetMonth): Builder
     {
-        return PlannedPayment::where('user_id', $userId)
+        $payments = PlannedPayment::where('user_id', $userId)
             ->whereDate('period_month', $sourceMonth->toDateString())
+            ->where('status', '!=', 'skipped')
+            ->whereNull('credit_installment_id')
             ->orderByRaw('due_date is null, due_date asc')
             ->orderBy('name');
+
+        if ($sourceMonth->copy()->addMonth()->lt($targetMonth)) {
+            // Si se usa un mes antiguo, respeta lo que ocurrió después con el mismo concepto.
+            $payments->where(function ($latest) use ($sourceMonth, $targetMonth) {
+                $latest->from('finance_planned_payments as recent')
+                    ->selectRaw("case when recent.status = 'skipped' or recent.credit_installment_id is not null then 0 else 1 end as eligible")
+                    ->whereColumn('recent.user_id', 'finance_planned_payments.user_id')
+                    ->whereColumn('recent.name', 'finance_planned_payments.name')
+                    ->where('recent.period_month', '>=', $sourceMonth->toDateString())
+                    ->where('recent.period_month', '<', $targetMonth->toDateString())
+                    ->orderByDesc('recent.period_month')->orderByDesc('eligible')->limit(1);
+            }, '=', 1);
+        }
+
+        return $payments;
     }
 
     private function copyDueDate(PlannedPayment $payment, Carbon $targetMonth): ?string
@@ -1074,7 +1090,7 @@ class PlannedPaymentController extends Controller
 
         $payment->update(['status' => 'skipped']);
 
-        return back()->with('success', 'Pago marcado como no pagado.');
+        return back()->with('success', 'Pago omitido este mes.');
     }
 
     public function destroy(Request $request, PlannedPayment $payment)

@@ -1031,12 +1031,18 @@ it('shows a unified monthly obligation list for planned payments and credits', f
         ->assertSee('Saldo real del corte')
         ->assertSee('Obligaciones pendientes');
 
-    $this->actingAs($user)
+    $planned = $this->actingAs($user)
         ->get('/finanzas/flujo-planeado?month=2026-06')
         ->assertOk()
         ->assertSee('Pago no pagado')
-        ->assertSee('No pagado / pendiente de decisión')
+        ->assertSee('data-planned-filter="skipped"', false)
+        ->assertSee('Omitido')
+        ->assertDontSee('No pagado / pendiente de decisión')
         ->assertSee('Pagado/vinculado');
+
+    expect($planned->getContent())
+        ->toMatch('/<tr [^>]*data-status="skipped"\s+hidden\s*>/')
+        ->toMatch('/<tr [^>]*data-status="pending"\s*>/');
 
     Carbon::setTestNow();
 });
@@ -1283,7 +1289,7 @@ it('shows actions for overdue planned payments', function () {
         ->assertSee('Marcar como pagado')
         ->assertSee('Vincular movimiento existente')
         ->assertSee('Pagar con tarjeta/credito')
-        ->assertSee('Marcar como no pagado')
+        ->assertSee('Omitir este mes')
         ->assertSee('Editar pago')
         ->assertSee('Eliminar del flujo')
         ->assertSee('Monto coincide')

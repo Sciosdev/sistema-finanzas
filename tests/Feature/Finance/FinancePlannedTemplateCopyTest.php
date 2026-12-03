@@ -60,13 +60,13 @@ it('reviews eligible source payments without selecting them automatically', func
         ->get(route('finance.planned.copy-preview', templateMonths()))
         ->assertOk()
         ->assertSee('Factura vigente')
-        ->assertSee('Suscripción suspendida')
+        ->assertDontSee('Suscripción suspendida')
         ->assertDontSee('Pago de otra persona')
         ->assertDontSee('Pago enlazado al equipo');
 
     preg_match_all('/<input\b[^>]*\bname="selected\[\]"[^>]*>/i', $response->getContent(), $matches);
 
-    expect($matches[0])->toHaveCount(2);
+    expect($matches[0])->toHaveCount(1);
     foreach ($matches[0] as $checkbox) {
         expect($checkbox)->not->toMatch('/\schecked\b/i');
     }
@@ -145,6 +145,7 @@ it('rejects invalid payment selections without copying the valid rows', function
         'otra cuenta' => templatePayment(User::factory()->create(), 'Pago de otra persona'),
         'otro mes' => templatePayment($user, 'Pago de octubre', ['period_month' => '2026-10-01']),
         'ligado a crédito' => linkedTemplatePayment($user),
+        'omitido' => templatePayment($user, 'Suscripción suspendida', ['status' => 'skipped']),
     };
 
     $this->actingAs($user)
@@ -156,7 +157,29 @@ it('rejects invalid payment selections without copying the valid rows', function
         ->assertSessionHasErrors('selected');
 
     expect(PlannedPayment::where('user_id', $user->id)->whereDate('period_month', '2026-12-01')->exists())->toBeFalse();
-})->with(['otra cuenta', 'otro mes', 'ligado a crédito']);
+})->with(['otra cuenta', 'otro mes', 'ligado a crédito', 'omitido']);
+
+it('honors later omissions and subsequent resumptions when copying an older plan', function () {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    foreach (['Cancelado', 'Reactivado', 'Servicios', 'Omitido desde origen'] as $name) {
+        templatePayment($user, $name, ['status' => $name === 'Omitido desde origen' ? 'skipped' : 'paid']);
+    }
+    foreach (['Cancelado', 'Reactivado'] as $name) {
+        templatePayment($user, $name, ['period_month' => '2026-12-01', 'status' => 'skipped']);
+    }
+    templatePayment($other, 'Servicios', ['period_month' => '2026-12-01', 'status' => 'skipped']);
+    templatePayment($user, 'Reactivado', ['period_month' => '2027-01-01', 'status' => 'paid']);
+    $months = ['source_month' => '2026-11', 'target_month' => '2027-02'];
+
+    $this->actingAs($user)->get(route('finance.planned.copy-preview', $months))
+        ->assertOk()->assertSee('Reactivado')->assertSee('Servicios')
+        ->assertDontSee('Cancelado')->assertDontSee('Omitido desde origen');
+
+    $this->post(route('finance.planned.copy'), $months)->assertSessionHas('success');
+    $copies = PlannedPayment::where('user_id', $user->id)->whereDate('period_month', '2027-02-01');
+    expect($copies->orderBy('name')->pluck('name')->all())->toBe(['Reactivado', 'Servicios']);
+});
 
 it('requires an explicit selection when confirming a reviewed template', function () {
     $user = User::factory()->create();

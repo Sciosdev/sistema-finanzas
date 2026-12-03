@@ -5,6 +5,10 @@
     $money = fn ($value) => '$' . number_format((float) $value, 2);
     $nextMonthValue = \App\Support\FinanceMonth::parse($monthValue)->addMonth()->format('Y-m');
     $editPaymentId = (int) request('edit');
+    $filterStatus = fn ($status) => $status === 'overdue' ? 'pending' : $status;
+    $initialFilter = $filterStatus($payments->firstWhere('id', $editPaymentId)?->status ?? 'pending');
+    $statusLabels = ['paid' => 'Pagado', 'overdue' => 'Vencido', 'skipped' => 'Omitido'];
+    $statusClasses = ['paid' => 'badge-soft-success', 'overdue' => 'badge-soft-danger', 'skipped' => 'badge-soft-secondary'];
     $expenseMovements = $expenseMovements ?? collect();
     $creditInstallmentSummaries = $creditInstallmentSummaries ?? collect();
     $movementCandidatesForPayment = function ($payment) use ($expenseMovements) {
@@ -73,8 +77,8 @@
     <div class="col-xl-3 col-md-6">
         <div class="card mb-0 h-100">
             <div class="card-body">
-                <p class="text-muted mb-1">Obligaciones no pagadas / pendientes de decisión</p>
-                <h4 class="fw-semibold text-danger mb-0">{{ $money($paymentTotals['skipped'] ?? 0) }}</h4>
+                <p class="text-muted mb-1">Omitido este mes</p>
+                <h4 class="fw-semibold text-muted mb-0">{{ $money($paymentTotals['skipped'] ?? 0) }}</h4>
             </div>
         </div>
     </div>
@@ -95,13 +99,9 @@
                     : ($payment->due_date && $payment->due_date->copy()->startOfDay()->lt(today()->startOfDay())))
             );
         $displayStatus = $overdue ? 'overdue' : $payment->status;
-        $statusLabel = $payment->status === 'paid'
-            ? 'Pagado'
-            : ($payment->status === 'skipped' ? 'No pagado / pendiente de decision' : ($overdue ? 'Vencido' : 'Pendiente'));
         $originLabel = match (true) {
             $isCreditPaid && $linkedCredit => 'Pagado con credito: ' . $linkedCredit->name,
             $isCreditPaid => 'Pagado con credito',
-            $payment->status === 'skipped' => 'No pagado / pendiente de decision',
             $payment->status === 'paid' && (bool) $payment->movement_id => 'Pagado/vinculado',
             $payment->status === 'paid' => 'Pagado/registrado',
             $overdue => 'Vencido pendiente',
@@ -166,7 +166,7 @@
                             </div>
                             <div class="col-md-4">
                                 <span class="text-muted small d-block">Estado</span>
-                                <span class="badge {{ $payment->status === 'paid' ? 'badge-soft-success' : ($overdue || $payment->status === 'skipped' ? 'badge-soft-danger' : 'badge-soft-warning') }}">{{ $statusLabel }}</span>
+                                <span class="badge {{ $statusClasses[$displayStatus] ?? 'badge-soft-warning' }}">{{ $statusLabels[$displayStatus] ?? 'Pendiente' }}</span>
                             </div>
                             <div class="col-md-4">
                                 <span class="text-muted small d-block">Cuenta</span>
@@ -180,6 +180,12 @@
                                 <span class="text-muted small d-block">Origen</span>
                                 <span>{{ $originLabel }}</span>
                             </div>
+                            @if (filled($payment->notes))
+                                <div class="col-12">
+                                    <span class="text-muted small d-block">Notas del plan</span>
+                                    <span>{{ $payment->notes }}</span>
+                                </div>
+                            @endif
                         </div>
                     </div>
 
@@ -353,7 +359,7 @@
                             <form method="POST" action="{{ route('finance.planned.revert', $payment) }}">
                                 @csrf
                                 <button type="submit" class="btn btn-outline-warning w-100">
-                                    <i data-lucide="undo-2" class="me-1"></i>Revertir pago
+                                    <i data-lucide="undo-2" class="me-1"></i>{{ $payment->status === 'skipped' ? 'Volver a incluir' : 'Revertir pago' }}
                                 </button>
                             </form>
                         </div>
@@ -364,8 +370,8 @@
                             <div class="col-md-4">
                                 <form method="POST" action="{{ route('finance.planned.skip', $payment) }}">
                                     @csrf
-                                    <button type="submit" class="btn btn-outline-danger w-100">
-                                        <i data-lucide="x" class="me-1"></i>Marcar como no pagado
+                                    <button type="submit" class="btn btn-outline-secondary w-100">
+                                        <i data-lucide="x" class="me-1"></i>Omitir este mes
                                     </button>
                                 </form>
                             </div>
@@ -512,6 +518,7 @@
             <button type="button" class="btn btn-sm btn-outline-warning" data-planned-filter="pending">Pendiente</button>
             <button type="button" class="btn btn-sm btn-outline-success" data-planned-filter="paid">Pagado</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-planned-filter="all">Todos</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-planned-filter="skipped">Omitidos</button>
         </div>
     </div>
     <div class="card-body p-0">
@@ -637,7 +644,6 @@
                             $originLabel = match (true) {
                                 $isCreditPaid && $linkedCredit => 'Pagado con credito: ' . $linkedCredit->name,
                                 $isCreditPaid => 'Pagado con credito',
-                                $payment->status === 'skipped' => 'No pagado / pendiente de decisión',
                                 $payment->status === 'paid' && (bool) $payment->movement_id => 'Pagado/vinculado',
                                 $payment->status === 'paid' => 'Pagado/registrado',
                                 $overdue => 'Vencido pendiente',
@@ -646,11 +652,11 @@
                             $originClass = match (true) {
                                 $isCreditPaid => 'badge-soft-warning',
                                 $payment->status === 'paid' => 'badge-soft-success',
-                                $payment->status === 'skipped' || $overdue => 'badge-soft-danger',
+                                $overdue => 'badge-soft-danger',
                                 default => 'badge-soft-primary',
                             };
                         @endphp
-                        <tr data-planned-row data-bulk-planned-payment-row data-paid="{{ $payment->status === 'paid' ? '1' : '0' }}">
+                        <tr data-planned-row data-bulk-planned-payment-row data-status="{{ $filterStatus($displayStatus) }}" @if ($filterStatus($displayStatus) !== $initialFilter) hidden @endif>
                             <td>
                                 <input class="form-check-input" type="checkbox" value="{{ $payment->id }}" aria-label="Seleccionar {{ $payment->name }}" data-bulk-planned-payment-checkbox>
                             </td>
@@ -683,13 +689,17 @@
                             <td class="text-end">{{ $money($payment->amount) }}</td>
                             <td class="text-end">{{ $money($payment->paid_amount) }}</td>
                             <td>
-                                <span class="badge {{ \App\Support\FinanceLabels::dueBadgeClass($payment->due_date, $displayStatus) }}">
-                                    {{ \App\Support\FinanceLabels::dueLabel($payment->due_date, $displayStatus) }}
-                                </span>
+                                @if ($displayStatus === 'skipped')
+                                    <span class="text-muted">—</span>
+                                @else
+                                    <span class="badge {{ \App\Support\FinanceLabels::dueBadgeClass($payment->due_date, $displayStatus) }}">
+                                        {{ \App\Support\FinanceLabels::dueLabel($payment->due_date, $displayStatus) }}
+                                    </span>
+                                @endif
                             </td>
                             <td>
-                                <span class="badge {{ $payment->status === 'paid' ? 'badge-soft-success' : ($overdue || $payment->status === 'skipped' ? 'badge-soft-danger' : 'badge-soft-warning') }}">
-                                    {{ $payment->status === 'paid' ? 'Pagado' : ($payment->status === 'skipped' ? 'No pagado / pendiente de decisión' : ($overdue ? 'Vencido' : 'Pendiente')) }}
+                                <span class="badge {{ $statusClasses[$displayStatus] ?? 'badge-soft-warning' }}">
+                                    {{ $statusLabels[$displayStatus] ?? 'Pendiente' }}
                                 </span>
                             </td>
                             <td>
@@ -702,7 +712,7 @@
                             </td>
                         </tr>
                         @if ($editPaymentId === $payment->id)
-                            <tr>
+                            <tr data-planned-row data-status="{{ $filterStatus($displayStatus) }}">
                                 <td colspan="10" class="bg-light-subtle">
                                     <form method="POST" action="{{ route('finance.planned.update', $payment) }}" class="p-2">
                                         @csrf
@@ -790,6 +800,11 @@
                             <td colspan="10" class="text-center text-muted py-4">Sin pagos planeados</td>
                         </tr>
                     @endforelse
+                    @if ($payments->isNotEmpty())
+                        <tr data-planned-empty hidden>
+                            <td colspan="10" class="text-center text-muted py-4">Sin pagos para este filtro</td>
+                        </tr>
+                    @endif
                 </tbody>
             </table>
         </div>
@@ -804,6 +819,7 @@
             <button type="button" class="btn btn-sm btn-outline-warning" data-planned-filter="pending">Pendiente</button>
             <button type="button" class="btn btn-sm btn-outline-success" data-planned-filter="paid">Pagado</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-planned-filter="all">Todos</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-planned-filter="skipped">Omitidos</button>
             <a href="{{ route('finance.credits.index') }}" class="btn btn-sm btn-outline-primary">
                 <i data-lucide="credit-card" class="me-1"></i>Créditos
             </a>
@@ -838,7 +854,6 @@
                                 );
                             $displayStatus = $overdue ? 'overdue' : $installment->status;
                             $originLabel = match (true) {
-                                $installment->status === 'skipped' => 'No pagado / pendiente de decisión',
                                 $installment->status === 'paid' && (bool) $installment->movement_id => 'Pagado/vinculado',
                                 $installment->status === 'paid' => 'Pagado/registrado',
                                 $overdue => 'Crédito vencido',
@@ -846,11 +861,11 @@
                             };
                             $originClass = match (true) {
                                 $installment->status === 'paid' => 'badge-soft-success',
-                                $installment->status === 'skipped' || $overdue => 'badge-soft-danger',
+                                $overdue => 'badge-soft-danger',
                                 default => 'badge-soft-primary',
                             };
                         @endphp
-                        <tr data-planned-row data-paid="{{ $installment->status === 'paid' ? '1' : '0' }}">
+                        <tr data-planned-row data-status="{{ $filterStatus($displayStatus) }}" @if ($filterStatus($displayStatus) !== $initialFilter) hidden @endif>
                             <td>{{ $effectiveDue?->format('Y-m-d') ?? '-' }}</td>
                             <td>{{ $credit?->name ?? '-' }}
                                 @if ($plannedDue)
@@ -862,18 +877,22 @@
                             <td class="text-end">
                                 {{ $money($installment->amount) }}
                                 @php $installmentDue = (float) ($creditInstallmentDue[$installment->id] ?? 0); @endphp
-                                @if ($installment->status !== 'paid' && $installmentDue < (float) $installment->amount - 0.005)
+                                @if (in_array($installment->status, ['pending', 'overdue'], true) && $installmentDue < (float) $installment->amount - 0.005)
                                     <small class="d-block text-info">Falta {{ $money($installmentDue) }} (abonos libres aplicados)</small>
                                 @endif
                             </td>
                             <td>
-                                <span class="badge {{ \App\Support\FinanceLabels::dueBadgeClass($effectiveDue, $displayStatus) }}">
-                                    {{ \App\Support\FinanceLabels::dueLabel($effectiveDue, $displayStatus) }}
-                                </span>
+                                @if ($displayStatus === 'skipped')
+                                    <span class="text-muted">—</span>
+                                @else
+                                    <span class="badge {{ \App\Support\FinanceLabels::dueBadgeClass($effectiveDue, $displayStatus) }}">
+                                        {{ \App\Support\FinanceLabels::dueLabel($effectiveDue, $displayStatus) }}
+                                    </span>
+                                @endif
                             </td>
                             <td>
-                                <span class="badge {{ $installment->status === 'paid' ? 'badge-soft-success' : ($overdue || $installment->status === 'skipped' ? 'badge-soft-danger' : 'badge-soft-warning') }}">
-                                    {{ $installment->status === 'paid' ? 'Pagado' : ($installment->status === 'skipped' ? 'No pagado / pendiente de decisión' : ($overdue ? 'Vencido' : 'Pendiente')) }}
+                                <span class="badge {{ $statusClasses[$displayStatus] ?? 'badge-soft-warning' }}">
+                                    {{ $statusLabels[$displayStatus] ?? 'Pendiente' }}
                                 </span>
                             </td>
                             <td>
@@ -890,6 +909,11 @@
                             <td colspan="9" class="text-center text-muted py-4">Sin mensualidades de créditos</td>
                         </tr>
                     @endforelse
+                    @if ($creditInstallments->isNotEmpty())
+                        <tr data-planned-empty hidden>
+                            <td colspan="9" class="text-center text-muted py-4">Sin mensualidades para este filtro</td>
+                        </tr>
+                    @endif
                 </tbody>
             </table>
         </div>
@@ -911,11 +935,8 @@
                 $installment->status === 'overdue'
                 || ($effectiveDue && $effectiveDue->copy()->startOfDay()->lt(today()->startOfDay()))
             );
-        $statusLabel = $installment->status === 'paid'
-            ? 'Pagado'
-            : ($installment->status === 'skipped' ? 'No pagado / pendiente de decision' : ($overdue ? 'Vencido' : 'Pendiente'));
+        $displayStatus = $overdue ? 'overdue' : $installment->status;
         $originLabel = match (true) {
-            $installment->status === 'skipped' => 'No pagado / pendiente de decision',
             $installment->status === 'paid' && (bool) $installment->movement_id => 'Pagado/vinculado',
             $installment->status === 'paid' => 'Pagado/registrado',
             $overdue => 'Credito vencido',
@@ -939,7 +960,7 @@
                                 <span class="text-muted small d-block">Monto</span>
                                 <span class="fw-semibold">{{ $money($installment->amount) }}</span>
                                 @php $installmentDue = (float) ($creditInstallmentDue[$installment->id] ?? 0); @endphp
-                                @if ($installment->status !== 'paid' && $installmentDue < (float) $installment->amount - 0.005)
+                                @if (in_array($installment->status, ['pending', 'overdue'], true) && $installmentDue < (float) $installment->amount - 0.005)
                                     <small class="d-block text-info">Falta {{ $money($installmentDue) }}</small>
                                 @endif
                             </div>
@@ -952,7 +973,7 @@
                             </div>
                             <div class="col-md-4">
                                 <span class="text-muted small d-block">Estado</span>
-                                <span class="badge {{ $installment->status === 'paid' ? 'badge-soft-success' : ($overdue || $installment->status === 'skipped' ? 'badge-soft-danger' : 'badge-soft-warning') }}">{{ $statusLabel }}</span>
+                                <span class="badge {{ $statusClasses[$displayStatus] ?? 'badge-soft-warning' }}">{{ $statusLabels[$displayStatus] ?? 'Pendiente' }}</span>
                             </div>
                             <div class="col-md-4">
                                 <span class="text-muted small d-block">Cuenta</span>
@@ -977,14 +998,14 @@
                             </div>
                         @endif
                         <p class="text-muted small">Esta cuota se paga en Créditos. Al pagarla, Flujo planeado se actualiza automáticamente.</p>
-                    @else
+                    @elseif ($installment->status === 'paid')
                         <div class="alert alert-success mb-3">
-                            Esta mensualidad ya esta marcada como pagada.
+                            Esta mensualidad ya está marcada como pagada.
                         </div>
                     @endif
 
                     <a href="{{ route('finance.credits.index') }}#credit-{{ $credit?->id }}" class="btn btn-outline-primary w-100">
-                        <i data-lucide="credit-card" class="me-1"></i>{{ $installment->status === 'paid' ? 'Ver en Créditos' : 'Pagar en Créditos' }}
+                        <i data-lucide="credit-card" class="me-1"></i>{{ in_array($installment->status, ['pending', 'overdue'], true) ? 'Pagar en Créditos' : 'Ver en Créditos' }}
                     </a>
                 </div>
             </div>
@@ -995,12 +1016,10 @@
 
 @section('scripts')
 <script>
-    // Filtro por estado (Pendiente / Pagado / Todos) para las dos tablas de
-    // Flujo planeado. Los botones viven en ambos encabezados y se sincronizan
-    // porque compartimos la misma lógica sobre todas las filas [data-planned-row].
     (function () {
         var rows = Array.prototype.slice.call(document.querySelectorAll('[data-planned-row]'));
         var buttons = Array.prototype.slice.call(document.querySelectorAll('[data-planned-filter]'));
+        var emptyRows = Array.prototype.slice.call(document.querySelectorAll('[data-planned-empty]'));
 
         if (rows.length === 0 || buttons.length === 0) {
             return;
@@ -1016,7 +1035,7 @@
         function visiblePaymentCheckboxes() {
             return paymentRows
                 .filter(function (row) {
-                    return row.style.display !== 'none';
+                    return !row.hidden;
                 })
                 .map(function (row) {
                     return row.querySelector('[data-bulk-planned-payment-checkbox]');
@@ -1046,13 +1065,16 @@
 
         function applyFilter(filter) {
             rows.forEach(function (row) {
-                var paid = row.getAttribute('data-paid') === '1';
-                var show = filter === 'all' || (filter === 'paid' ? paid : !paid);
-                row.style.display = show ? '' : 'none';
+                row.hidden = filter !== 'all' && row.getAttribute('data-status') !== filter;
+            });
+            emptyRows.forEach(function (row) {
+                row.hidden = Boolean(row.parentElement.querySelector('[data-planned-row]:not([hidden])'));
             });
 
             buttons.forEach(function (btn) {
-                btn.classList.toggle('active', btn.getAttribute('data-planned-filter') === filter);
+                var active = btn.getAttribute('data-planned-filter') === filter;
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-pressed', active);
             });
 
             updateBulkState();
@@ -1102,8 +1124,7 @@
             });
         }
 
-        // Por defecto mostramos solo los pendientes (lo que falta por pagar este mes).
-        applyFilter('pending');
+        applyFilter(@js($initialFilter));
     })();
 </script>
 @endsection

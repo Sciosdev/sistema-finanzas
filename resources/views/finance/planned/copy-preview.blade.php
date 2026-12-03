@@ -46,7 +46,6 @@
                 $alreadyInTarget = (bool) $payment->already_in_target;
                 $status = match ($payment->status) {
                     'paid' => 'Pagado',
-                    'skipped' => 'No pagado',
                     'overdue' => 'Vencido',
                     default => 'Pendiente',
                 };
