@@ -993,3 +993,148 @@ Antes de responder:
 - [ ] ¿Cada consejo tiene importe, fecha o condición?
 - [ ] ¿Evité mostrar información innecesaria?
 - [ ] ¿Recordé que no se modificó nada?
+
+## 18. Registro y conciliación de compras a crédito desde una captura
+
+Cuando el titular pida **registrar** cargos, comprueba primero qué falta en la
+misma tarjeta y en el mismo ciclo de facturación. La consulta del asesor
+(`tools/finance-advisor.ps1 -Action snapshot`) sirve para revisar saldos y
+movimientos recientes. La escritura corresponde al módulo **Créditos → Carga
+manual de crédito** o a una operación administrativa de escritura disponible y
+autorizada para esa cuenta. El proyecto distingue la consulta del asesor y el
+despliegue del sitio en [las rutas de la API](../routes/api.php).
+
+1. **Identifica la operación.** Toma de la captura la tarjeta, la fecha de
+   compra, la hora, el comercio, el importe en centavos y el estado del cargo.
+   Convierte «hoy» y «ayer» según la fecha local de la captura. Distingue la
+   fecha de compra, el corte del estado de cuenta y la fecha límite de pago.
+2. **Coteja antes de escribir.** Busca por tarjeta, fecha, comercio e importe
+   en compras de crédito, mensualidades ya pagadas y, si corresponde, flujo
+   planeado. Comprueba la hora para distinguir dos cobros iguales del mismo
+   día. Un cargo repetido en dos capturas cuenta una sola vez. Si el historial
+   abreviado del asesor deja dudas, consulta el detalle de la tarjeta.
+3. **Registra la compra.** Para una compra a un solo pago, captura una
+   mensualidad con el vencimiento de ese ciclo. Conserva la hora y el concepto
+   del banco en las notas de Finanzas. Si la app bancaria muestra «por
+   procesar», deja constancia ahí. Cuando el banco confirme o revierta el
+   cargo, coteja el registro existente. Para un cobro automático previsto,
+   vincula la compra a la partida de flujo correspondiente. Un abono mostrado
+   junto a las compras se coteja por separado con los pagos de tarjeta.
+4. **Verifica el resultado.** Vuelve a consultar la cuenta después de guardar.
+   Comprueba los cargos uno a uno, el importe agregado y el saldo pendiente
+   del ciclo después de los abonos. Las mensualidades futuras y el límite de
+   crédito disponible son cifras distintas del saldo del ciclo. Si persiste
+   una diferencia, identifica su importe y qué movimiento falta por comprobar.
+   Tras un error o una interrupción, revisa lo ya guardado antes de reintentar.
+
+### Desde Windows en segundo plano
+
+El cliente versionado [finance-credit-statement.py](../tools/finance-credit-statement.py)
+lee por entrada estándar el JSON del apartado siguiente. En PowerShell, con
+el lote ya revisado en la variable de memoria `$lote`, usa Python 3 y UTF-8.
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$lote | python tools/finance-credit-statement.py --preview
+```
+
+Para registrar el lote autorizado por el titular, sustituye `--preview` por
+`--apply`. El programa vuelve a previsualizar, registra y lee nuevamente las
+compras. `--verify` consulta los folios y el saldo sin registrar compras.
+La salida utiliza centavos enteros. Conserva en la confirmación al titular
+los folios verificados y el saldo resultante. Contrasta también con una
+lectura nueva del asesor. Un error tras enviar `apply` deja el resultado por
+comprobar. Ejecuta `--verify` con el mismo lote antes de repetir la carga.
+
+**Dónde se autoriza.** Antes de ejecutar el cliente, el operador configura
+`FINANCE_FTPS_PROFILE` con el nombre del perfil local de FileZilla destinado a
+Finanzas y `FINANCE_FTPS_HOST` con el nombre DNS del hosting que figura en su
+certificado. Los valores pertenecen a la configuración privada del equipo.
+El cliente exige ambos valores, comprueba que el destino corresponda al perfil
+y usa FTPS con verificación de certificado y canal de datos cifrado
+para publicar el manifiesto fijo
+`storage/app/private/finance-credit-statement-approval.json` en la instalación
+de Finanzas. Guarda allí las huellas SHA-256 del lote y de una clave aleatoria,
+con caducidad de diez minutos. El permiso de escritura `allow_apply` solo se
+activa al elegir `--apply`. Los importes y la clave viajan por HTTPS a
+`finanzas.xaanal.com`; la clave vive en memoria durante esa ejecución. La
+contraseña del perfil se utiliza exclusivamente para FTPS. El cliente conserva
+el JSON en memoria y envía los mismos bytes en cada etapa.
+
+**Qué permite.** Las rutas `POST /api/finance/credit-statements/preview`,
+`apply` y `verify` bajo el mismo prefijo comprueban la clave, el contenido y la
+vigencia del manifiesto. Al preparar otro lote, la nueva autorización reemplaza
+la anterior; si dos operadores coinciden, una solicitud puede fallar. En
+ese caso, verifica el estado del lote antes de reintentar. El servidor necesita
+tener desplegada esta versión del módulo. Una respuesta de la API del asesor
+solo acredita el acceso de lectura.
+
+### Carga en segundo plano con la CLI de Finanzas
+
+La herramienta del proyecto es `tools/register-credit-statement.php`. Ejecuta
+PHP desde la raíz de la instalación que contiene los datos del titular. El acceso
+de escritura lo autoriza la cuenta del operador con acceso a la CLI del servidor
+o al administrador de tareas Cron del hosting. El directorio `tools/` debe quedar
+fuera de la raíz pública del sitio. El asesor puede consultar el resultado con
+su propio acceso de lectura.
+
+```text
+php tools/register-credit-statement.php [--preview|--apply|--verify] [ruta_privada.json]
+```
+
+Elige un modo por ejecución. Al omitir la ruta, el programa lee el JSON desde la
+entrada estándar. Así se puede enviar el mismo lote en memoria para cada paso.
+Si se usa un archivo para Cron, la ruta corresponde al servidor y debe estar
+dentro del almacenamiento privado del operador, fuera de Git y de la raíz web.
+
+Ejemplo ficticio de un ciclo que partía de cero y contiene una caseta de $18.75.
+El importe de cada compra y el saldo esperado del ciclo se expresan en centavos.
+
+```json
+{
+  "account": "NU",
+  "due_date": "2030-06-28",
+  "expected_balance_cents": 1875,
+  "charges": [
+    {
+      "date": "2030-06-03",
+      "time": "09:05",
+      "merchant": "Caseta de ejemplo",
+      "name": "Caseta de ejemplo 03/06 09:05",
+      "category": "Transporte",
+      "amount_cents": 1875,
+      "processing": true
+    }
+  ]
+}
+```
+
+1. En producción, ejecuta `--preview` y compara las coincidencias, los cargos
+   que se agregarían y el saldo resultante con la captura. Una prueba local
+   comprueba el programa con los datos locales. Solo la ejecución en la
+   instalación de producción puede registrar las compras del titular.
+2. Con el mismo lote, ejecuta `--apply` una vez y luego `--verify`. Si hay una
+   interrupción, vuelve a verificar el estado antes de repetir la aplicación.
+3. Desde el equipo del asesor, consulta de nuevo
+   `tools/finance-advisor.ps1 -Action snapshot` y contrasta la cuenta, las
+   compras y el saldo del ciclo con la captura. Informa el resultado de cada
+   comprobación, incluida cualquier etapa pendiente si falta acceso a la CLI
+   de producción.
+
+### Antecedente y continuidad
+
+El 3 de diciembre de 2026 se verificó una carga puntual en el servidor. Un
+cliente local transfirió por FTPS una tarea de mantenimiento de alcance fijo.
+Laravel comprobó el estado inicial, aplicó los cambios y volvió a leerlos.
+El historial de ejecución confirmó que se retiró el archivo remoto. Este
+antecedente explica por qué aquella carga se completó en segundo plano. Antes
+de una operación posterior, consulta en el proyecto qué acceso de escritura
+está habilitado y conserva las comprobaciones anteriores al cambiar de vía.
+
+Los detalles financieros de cada compra pertenecen al registro privado de
+Finanzas. En la confirmación al titular indica fecha y zona horaria de la
+comprobación, tarjeta, ciclo, cargos agregados, conceptos ya existentes, saldo
+contrastado y cualquier diferencia pendiente. Mantén en este manual el
+procedimiento y la referencia al mecanismo utilizado. Las capturas, saldos
+personales y credenciales quedan fuera de Git. La continuidad del procedimiento
+debe poder recuperarse desde este documento aunque se borre la caché del equipo.

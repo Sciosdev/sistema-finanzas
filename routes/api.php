@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Finance\FinanceAdvisorApiController;
+use App\Http\Controllers\Finance\FinanceCreditStatementApiController;
 use App\Http\Controllers\Finance\FinanceDeploymentApiController;
 use Illuminate\Support\Facades\Route;
 
@@ -33,3 +34,8 @@ Route::prefix('finance/advisor')
             ->middleware('throttle:12,1')
             ->name('api.finance.advisor.snapshot');
     });
+
+Route::post('finance/credit-statements/{mode}', FinanceCreditStatementApiController::class)
+    ->whereIn('mode', ['preview', 'apply', 'verify'])
+    ->middleware('throttle:15,1,finance-credit-statement')
+    ->name('api.finance.credit-statements');
