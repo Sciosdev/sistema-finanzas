@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
+use App\Services\Finance\CardRefundConflict;
 use App\Services\Finance\CreditStatementImportService;
 use DomainException;
 use Illuminate\Database\MultipleRecordsFoundException;
@@ -53,7 +54,7 @@ class FinanceCreditStatementApiController extends Controller
             return $this->response(['ok' => true, 'result' => $result], 200);
         } catch (JsonException|ValidationException) {
             return $this->error('invalid_batch', 422);
-        } catch (DomainException|RecordsNotFoundException|MultipleRecordsFoundException) {
+        } catch (DomainException|CardRefundConflict|RecordsNotFoundException|MultipleRecordsFoundException) {
             return $this->error('reconciliation_conflict', 409);
         } catch (Throwable $error) {
             Log::error('Credit statement import failed.', ['type' => $error::class]);

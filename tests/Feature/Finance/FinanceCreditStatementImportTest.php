@@ -1,9 +1,15 @@
 <?php
 
 use App\Models\Finance\Account;
+use App\Models\Finance\CardRefund;
 use App\Models\Finance\Category;
+use App\Models\Finance\CreditPurchase;
+use App\Models\Finance\PlannedPayment;
 use App\Models\User;
+use App\Services\Finance\CardRefundConflict;
+use App\Services\Finance\CardRefundService;
 use App\Services\Finance\CreditStatementImportService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -64,4 +70,105 @@ it('rejects an incorrect cycle balance and leaves future installments intact', f
 
     expect($this->importer->run($this->batch, 'apply')['before_cents'])->toBe(0)
         ->and($this->importer->run($future, 'verify')['after_cents'])->toBe(1425);
+});
+
+it('applies a documented reversal to the cycle and preserves the original payment on retries', function () {
+    $sourceData = [
+        'user_id' => User::sole()->id, 'account_id' => Account::sole()->id,
+        'category_id' => Category::sole()->id, 'purchase_date' => '2026-05-28',
+        'name' => 'Tienda de prueba', 'notes' => 'Tienda de prueba. Operación del 28/05 a las 00:09.',
+        'months' => 1, 'first_due_month' => '2026-05-01', 'status' => 'paid',
+    ];
+    // The purchase that settled and the cancelled authorization share merchant and time.
+    foreach ([33.70, 2.00] as $amount) {
+        $source = CreditPurchase::create($sourceData + ['total_amount' => $amount]);
+        $source->installments()->create([
+            'user_id' => $source->user_id, 'period_month' => '2026-05-01', 'due_date' => '2026-05-29',
+            'installment_number' => 1, 'amount' => $amount, 'paid_amount' => $amount,
+            'status' => 'paid', 'paid_on' => '2026-05-29',
+        ]);
+    }
+    $batch = $this->batch;
+    $batch['refunds'] = [[
+        'reference' => 'cancelacion-ejemplo-1', 'date' => '2026-06-08', 'amount_cents' => 200,
+        'description' => 'Autorización cancelada', 'notes' => 'La autorización figura tachada.',
+        'purchase' => ['date' => '2026-05-28', 'time' => '00:09', 'merchant' => 'Tienda de prueba', 'amount_cents' => 200],
+    ]];
+    $batch['expected_balance_cents'] = 2650;
+    $preview = $this->importer->run($batch, 'preview');
+    expect($preview['refunds'][0]['result'])->toBe('missing')
+        ->and($preview['refunds'][0]['original_credit_id'])->toBe($source->id)
+        ->and($preview['after_cents'])->toBe(0)->and(CardRefund::count())->toBe(0);
+
+    $applied = $this->importer->run($batch, 'apply');
+    $receipt = $applied['refunds'][0];
+    expect($receipt['result'])->toBe('created')->and($applied['after_cents'])->toBe(2650);
+    foreach (['apply', 'verify'] as $mode) {
+        $retry = $this->importer->run($batch, $mode);
+        expect($retry['refunds'][0])->toBe(array_replace($receipt, ['result' => 'existing']))
+            ->and($retry['after_cents'])->toBe(2650);
+    }
+    $this->assertDatabaseCount('finance_card_refunds', 1);
+    $this->assertDatabaseCount('finance_movements', 0);
+    expect(CardRefund::sole()->reference_credit_purchase_id)->toBe($source->id)
+        ->and($source->installments()->sole()->paid_amount)->toBe('2.00')
+        ->and((float) CardRefund::sole()->allocations()->sum('amount_applied'))->toBe(2.0);
+
+    $changed = $batch;
+    $changed['refunds'][0]['notes'] = 'Una evidencia distinta';
+    expect(fn () => $this->importer->run($changed, 'verify'))->toThrow(DomainException::class);
+    $changed = $batch;
+    $changed['refunds'][0]['reference'] = 'otra-referencia';
+    expect(fn () => $this->importer->run($changed, 'apply'))->toThrow(DomainException::class);
+    $this->assertDatabaseCount('finance_card_refunds', 1);
+});
+
+it('accepts a standalone card refund only when the expected net balance matches', function () {
+    $this->importer->run($this->batch, 'apply');
+    $batch = $this->batch;
+    $batch['charges'] = [];
+    $batch['refunds'] = [[
+        'reference' => 'abono-de-tarjeta-1', 'date' => '2026-06-11', 'amount_cents' => 100,
+        'description' => 'Devolución de tarjeta', 'notes' => 'Folio del banco en el estado de cuenta.',
+    ]];
+    expect(fn () => $this->importer->run($batch, 'apply'))->toThrow(DomainException::class);
+    $this->assertDatabaseCount('finance_card_refunds', 0);
+    $batch['expected_balance_cents'] -= 100;
+    expect(fn () => $this->importer->run($batch, 'verify'))->toThrow(DomainException::class);
+    expect($this->importer->run($batch, 'apply')['after_cents'])->toBe(2750);
+    expect($this->importer->run($batch, 'verify')['refunds'][0]['original_credit_id'])->toBeNull();
+    $this->assertDatabaseCount('finance_movements', 0);
+    $this->assertDatabaseCount('finance_card_refunds', 1);
+});
+
+it('recognizes a matching manual refund before applying anything a second time', function () {
+    $this->importer->run($this->batch, 'apply');
+    app(CardRefundService::class)->create(User::sole(), Account::sole(), Carbon::parse('2026-06-10'),
+        Carbon::parse('2026-06-01'), 1, 'Reintegro manual', 'Folio de ejemplo', 'manual-ejemplo');
+    $batch = $this->batch;
+    $batch['charges'] = [];
+    $batch['refunds'] = [['date' => '2026-06-10', 'reference' => 'folio-ejemplo', 'amount_cents' => 100,
+        'description' => 'Reintegro manual', 'notes' => 'Folio de ejemplo']];
+    $batch['expected_balance_cents'] = 2650;
+    expect(fn () => $this->importer->run($batch, 'apply'))->toThrow(DomainException::class);
+    $this->assertDatabaseCount('finance_card_refunds', 1);
+});
+
+it('rolls back new purchases when a refund in the batch conflicts with a linked installment', function () {
+    $this->importer->run($this->batch, 'apply');
+    $credit = CreditPurchase::orderBy('id')->firstOrFail();
+    PlannedPayment::create([
+        'user_id' => $credit->user_id, 'account_id' => $credit->account_id, 'period_month' => '2026-06-01',
+        'due_date' => '2026-06-26', 'name' => 'Plan de prueba', 'amount' => 14.25, 'paid_amount' => 0,
+        'status' => 'pending', 'is_credit' => true, 'credit_purchase_id' => $credit->id,
+        'credit_installment_id' => $credit->installments()->sole()->id,
+    ]);
+    $batch = $this->batch;
+    $batch['charges'] = [array_replace($batch['charges'][0], ['date' => '2026-06-04'])];
+    $batch['refunds'] = [['date' => '2026-06-10', 'reference' => 'folio-ejemplo', 'amount_cents' => 100,
+        'description' => 'Reintegro', 'notes' => 'Referencia de prueba']];
+    $batch['expected_balance_cents'] = 4175;
+    expect(fn () => $this->importer->run($batch, 'apply'))->toThrow(CardRefundConflict::class);
+    $this->assertDatabaseCount('finance_credit_purchases', 2);
+    $this->assertDatabaseCount('finance_card_refunds', 0);
 });

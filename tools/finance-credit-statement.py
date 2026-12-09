@@ -1,4 +1,4 @@
-"""Registra un lote de compras en Finanzas con una autorización limitada al lote."""
+"""Registra compras y devoluciones en Finanzas con una autorización limitada al lote."""
 
 import argparse
 import base64
@@ -26,6 +26,8 @@ LIMIT = 256 * 1024
 CENT_LIMIT = 99_999_999_999_999
 BATCH_FIELDS = {"account", "due_date", "expected_balance_cents", "charges"}
 CHARGE_FIELDS = {"date", "time", "merchant", "name", "category", "amount_cents", "processing"}
+REFUND_FIELDS = {"reference", "date", "amount_cents", "description", "notes"}
+PURCHASE_FIELDS = {"date", "time", "merchant", "amount_cents"}
 
 
 class OperationError(Exception):
@@ -62,8 +64,12 @@ def valid_date(value):
         return False
 
 
-def valid_text(value):
-    return isinstance(value, str) and bool(value.strip()) and len(value) <= 255
+def valid_text(value, maximum=255):
+    return isinstance(value, str) and bool(value.strip()) and len(value) <= maximum
+
+
+def valid_time(value):
+    return isinstance(value, str) and re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value) is not None
 
 
 def valid_cents(value, minimum):
@@ -75,26 +81,42 @@ def read_batch(stream):
     if len(raw) > LIMIT:
         raise OperationError("El lote supera 256 KiB.")
     batch = read_json(raw)
-    if not isinstance(batch, dict) or batch.keys() != BATCH_FIELDS:
+    if not isinstance(batch, dict) or batch.keys() not in (BATCH_FIELDS, BATCH_FIELDS | {"refunds"}):
         raise OperationError("Revisa los campos del lote en el manual de Finanzas.")
     if not valid_text(batch["account"]) or not valid_date(batch["due_date"]):
         raise OperationError("La cuenta o la fecha de vencimiento es inválida.")
     if not valid_cents(batch["expected_balance_cents"], 0):
         raise OperationError("El saldo esperado debe expresarse en centavos enteros.")
     charges = batch["charges"]
-    if not isinstance(charges, list) or not 1 <= len(charges) <= 200:
-        raise OperationError("El lote debe contener entre 1 y 200 compras.")
+    refunds = batch.get("refunds", [])
+    if not isinstance(charges, list) or not isinstance(refunds, list) or not 1 <= len(charges) + len(refunds) <= 200:
+        raise OperationError("El lote debe contener entre 1 y 200 operaciones.")
     for index, charge in enumerate(charges, 1):
         if not isinstance(charge, dict) or charge.keys() != CHARGE_FIELDS:
             raise OperationError(f"Faltan o sobran campos en la compra {index}.")
         valid = (all(valid_text(charge[key]) for key in ("merchant", "name", "category"))
                  and valid_date(charge["date"]) and charge["date"] <= batch["due_date"]
-                 and isinstance(charge["time"], str)
-                 and re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", charge["time"])
+                 and valid_time(charge["time"])
                  and valid_cents(charge["amount_cents"], 1)
                  and type(charge["processing"]) is bool)
         if not valid:
             raise OperationError(f"Revisa fecha, hora, conceptos, centavos y estado de la compra {index}.")
+    references = set()
+    for index, refund in enumerate(refunds, 1):
+        if not isinstance(refund, dict) or refund.keys() not in (REFUND_FIELDS, REFUND_FIELDS | {"purchase"}):
+            raise OperationError(f"Faltan o sobran campos en la devolución {index}.")
+        reference = refund["reference"]
+        if (not valid_text(reference, 200) or reference != reference.strip() or reference in references
+                or not valid_date(refund["date"]) or not valid_cents(refund["amount_cents"], 1)
+                or not valid_text(refund["description"]) or not valid_text(refund["notes"], 5000)):
+            raise OperationError(f"Revisa la referencia, fecha, importe y evidencia de la devolución {index}.")
+        references.add(reference)
+        if "purchase" in refund:
+            source = refund["purchase"]
+            if (not isinstance(source, dict) or source.keys() != PURCHASE_FIELDS or not valid_date(source["date"])
+                    or source["date"] > refund["date"] or not valid_time(source["time"]) or not valid_text(source["merchant"])
+                    or not valid_cents(source["amount_cents"], refund["amount_cents"])):
+                raise OperationError(f"Revisa la compra de origen de la devolución {index}.")
     try:
         body = json.dumps(batch, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     except UnicodeEncodeError as exc:
@@ -228,23 +250,38 @@ def verified_result(result, mode, batch):
         raise OperationError("El saldo proyectado por Finanzas difiere del esperado.")
     if mode != "preview" and totals["after_cents"] != expected:
         raise OperationError("El saldo registrado difiere del esperado.")
-    returned = result.get("charges")
-    if not isinstance(returned, list) or len(returned) != len(batch["charges"]):
-        raise OperationError("El recuento de compras difiere del lote enviado.")
     outcomes = {"preview": {"existing", "missing"}, "apply": {"existing", "created"}, "verify": {"existing"}}
-    receipts = []
-    for actual, sent in zip(returned, batch["charges"]):
-        if not isinstance(actual, dict) or not all(actual.get(k) == sent[k] for k in ("date", "time", "name", "amount_cents")):
-            raise OperationError("Una compra de la respuesta difiere del lote enviado.")
-        outcome = actual.get("result")
-        if type(outcome) is not str or outcome not in outcomes[mode]:
-            raise OperationError("Finanzas devolvió un estado inesperado para una compra.")
-        credit_id = actual.get("id")
-        if (outcome == "missing" and credit_id is not None) or (
-                outcome != "missing" and (type(credit_id) is not int or credit_id < 1)):
-            raise OperationError("No se pudo verificar el folio de una compra.")
-        receipts.append({"time": sent["time"], "amount_cents": sent["amount_cents"], "id": credit_id, "result": outcome})
-    return {"mode": mode, **totals, "charges": receipts}
+    receipt = {"mode": mode, **totals}
+    for group in ("charges", "refunds"):
+        if group not in batch:
+            continue
+        returned = result.get(group)
+        if not isinstance(returned, list) or len(returned) != len(batch[group]):
+            raise OperationError("El recuento de operaciones difiere del lote enviado.")
+        receipt[group] = []
+        identity = ("date", "time", "name", "amount_cents") if group == "charges" else ("date", "reference", "amount_cents")
+        for actual, sent in zip(returned, batch[group]):
+            if (not isinstance(actual, dict) or type(actual.get("amount_cents")) is not int
+                    or not all(actual.get(k) == sent[k] for k in identity)):
+                raise OperationError("Una operación de la respuesta difiere del lote enviado.")
+            outcome = actual.get("result")
+            if type(outcome) is not str or outcome not in outcomes[mode]:
+                raise OperationError("Finanzas devolvió un estado inesperado para una operación.")
+            record_id = actual.get("id")
+            if (outcome == "missing" and record_id is not None) or (
+                    outcome != "missing" and (type(record_id) is not int or record_id < 1)):
+                raise OperationError("No se pudo verificar el folio de la operación.")
+            row = {"amount_cents": sent["amount_cents"], "id": record_id, "result": outcome}
+            if group == "charges":
+                row["time"] = sent["time"]
+            else:
+                original = actual.get("original_credit_id")
+                if ("purchase" in sent and (type(original) is not int or original < 1)) or (
+                        "purchase" not in sent and original is not None):
+                    raise OperationError("No se pudo verificar la compra de origen.")
+                row.update(reference=sent["reference"], original_credit_id=original)
+            receipt[group].append(row)
+    return receipt
 
 
 def main():

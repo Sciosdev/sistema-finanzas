@@ -1109,17 +1109,56 @@ El importe de cada compra y el saldo esperado del ciclo se expresan en centavos.
 }
 ```
 
-1. En producción, ejecuta `--preview` y compara las coincidencias, los cargos
-   que se agregarían y el saldo resultante con la captura. Una prueba local
-   comprueba el programa con los datos locales. Solo la ejecución en la
-   instalación de producción puede registrar las compras del titular.
+1. En producción, ejecuta `--preview` y compara las coincidencias, las
+   operaciones que se agregarían y el saldo resultante con la captura. Una
+   prueba local comprueba el programa con los datos locales. Solo la ejecución
+   en la instalación de producción puede registrar las operaciones del titular.
 2. Con el mismo lote, ejecuta `--apply` una vez y luego `--verify`. Si hay una
    interrupción, vuelve a verificar el estado antes de repetir la aplicación.
 3. Desde el equipo del asesor, consulta de nuevo
    `tools/finance-advisor.ps1 -Action snapshot` y contrasta la cuenta, las
-   compras y el saldo del ciclo con la captura. Informa el resultado de cada
-   comprobación, incluida cualquier etapa pendiente si falta acceso a la CLI
-   de producción.
+   compras, las devoluciones y el saldo del ciclo con la captura. Informa el
+   resultado de cada comprobación, incluida cualquier etapa pendiente si falta
+   acceso a la CLI de producción.
+
+### Devoluciones y autorizaciones canceladas
+
+Desde la versión 2.23.0, el mismo cliente admite `refunds` junto a `charges`.
+Un lote de puras devoluciones lleva `"charges": []`. Usa como saldo esperado
+el saldo bancario del ciclo después de los cargos y las devoluciones. La
+previsualización identifica los registros existentes. La aplicación guarda el
+lote en una transacción y la verificación devuelve sus folios.
+
+Este ejemplo ficticio representa una tarjeta con un pendiente inicial de
+$100.00 y una autorización cancelada de $12.50.
+
+```json
+{
+  "account": "Tarjeta de ejemplo",
+  "due_date": "2030-06-28",
+  "expected_balance_cents": 8750,
+  "charges": [],
+  "refunds": [{
+    "reference": "cancelacion-tienda-20300529-0815-1250",
+    "date": "2030-06-04",
+    "amount_cents": 1250,
+    "description": "Cancelación de autorización en tienda",
+    "notes": "La captura del 4 de junio muestra tachada la autorización del 29 de mayo.",
+    "purchase": {"date": "2030-05-29", "time": "08:15", "merchant": "Tienda de ejemplo", "amount_cents": 1250}
+  }]
+}
+```
+
+En `date` usa la fecha que muestra el banco para la devolución. Si el banco
+solo tacha el cargo original, usa la fecha de comprobación y acláralo en
+`notes`. Conserva la misma `reference` en cada reintento. Puede ser el folio
+del banco o una referencia estable construida con los datos de la operación.
+El objeto opcional `purchase` identifica una compra previamente registrada,
+incluso si ya fue pagada. Indica su importe original completo también en una
+devolución parcial. Si el banco abona a la tarjeta sin identificar una compra,
+omite ese objeto y describe la evidencia. La devolución aparece en
+**Créditos → Devoluciones de tarjeta** y reduce el pendiente del mes indicado
+por `due_date`. El pago original conserva su importe y su fecha.
 
 ### Antecedente y continuidad
 

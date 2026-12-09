@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\Finance\CardRefundConflict;
 use App\Services\Finance\CreditStatementImportService;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Validation\ValidationException;
@@ -57,7 +58,7 @@ try {
 } catch (Throwable $error) {
     $message = match (true) {
         $error instanceof ValidationException => implode(' ', array_merge(...array_values($error->errors()))),
-        $error instanceof DomainException, $error instanceof JsonException => $error->getMessage(),
+        $error instanceof DomainException, $error instanceof CardRefundConflict, $error instanceof JsonException => $error->getMessage(),
         $error instanceof Illuminate\Database\RecordsNotFoundException,
         $error instanceof Illuminate\Database\MultipleRecordsFoundException => 'Cuenta, titular, categoría o mensualidad inexistente o ambigua.',
         default => 'La operación falló ('.class_basename($error).').',

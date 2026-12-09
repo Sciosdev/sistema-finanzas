@@ -33,23 +33,23 @@ class CardRefundService
         ?CreditPurchase $originalPurchase = null,
     ): CardRefund {
         if (! is_finite($amount) || $this->cents($amount) <= 0) {
-            throw new RuntimeException('La devolución debe ser mayor a cero.');
+            throw new CardRefundConflict('La devolución debe ser mayor a cero.');
         }
         if (trim($description) === '' || mb_strlen($description) > 255 || trim($notes) === '') {
-            throw new RuntimeException('Indica el concepto de la devolución y la evidencia o motivo.');
+            throw new CardRefundConflict('Indica el concepto de la devolución y la evidencia o motivo.');
         }
         if (trim($idempotencyKey) === '' || mb_strlen($idempotencyKey) > 80) {
-            throw new RuntimeException('La referencia de la devolución no es válida.');
+            throw new CardRefundConflict('La referencia de la devolución no es válida.');
         }
 
         return DB::transaction(function () use ($user, $account, $receivedOn, $periodMonth, $amount, $description, $notes, $idempotencyKey, $originalPurchase) {
             $account = Account::whereKey($account->id)->where('user_id', $user->id)->lockForUpdate()->first();
             if (! $account) {
-                throw new RuntimeException('La tarjeta no pertenece a este usuario.');
+                throw new CardRefundConflict('La tarjeta no pertenece a este usuario.');
             }
             if ($originalPurchase && ! CreditPurchase::whereKey($originalPurchase->id)
                 ->where('user_id', $user->id)->where('account_id', $account->id)->exists()) {
-                throw new RuntimeException('La compra de referencia no pertenece a esta tarjeta.');
+                throw new CardRefundConflict('La compra de referencia no pertenece a esta tarjeta.');
             }
 
             $data = [
@@ -73,7 +73,7 @@ class CardRefundService
                         default => $existing->$field,
                     };
                     if ($stored !== $value) {
-                        throw new RuntimeException('Esta referencia ya se registró con otros datos. Revisa la devolución existente.');
+                        throw new CardRefundConflict('Esta referencia ya se registró con otros datos. Revisa la devolución existente.');
                     }
                 }
 
@@ -126,13 +126,13 @@ class CardRefundService
                 }
             }
             if ($remaining !== 0) {
-                throw new RuntimeException('La devolución supera el pendiente de esta tarjeta en el periodo seleccionado.');
+                throw new CardRefundConflict('La devolución supera el pendiente de esta tarjeta en el periodo seleccionado.');
             }
             $linkedPlan = PlannedPayment::whereIn('credit_installment_id',
                 collect($allocations)->map(fn ($allocation) => $allocation['installment']->id))
                 ->lockForUpdate()->first();
             if ($linkedPlan) {
-                throw new RuntimeException('Una mensualidad que recibiría esta devolución está vinculada a un pago planeado. Desvincúlalo antes de registrar la devolución.');
+                throw new CardRefundConflict('Una mensualidad que recibiría esta devolución está vinculada a un pago planeado. Desvincúlalo antes de registrar la devolución.');
             }
 
             $refund = CardRefund::create($data);
