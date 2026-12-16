@@ -260,6 +260,8 @@
 * Module/App: Theme Layout Customizer Js
 */
 
+import { readPreference, savePreference } from './theme-storage';
+
 class ThemeLayout {
 
      constructor() {
@@ -267,6 +269,7 @@ class ThemeLayout {
           this.config = {};
           this.defaultConfig = window.config;
           this.sidebarBreakpoint = 1140;
+          this.sidebar = document.getElementById('finance-sidebar');
           this.sidebarStorageKey = '__FINANCE_SIDEBAR_COLLAPSED__';
           this.themeStorageKey = '__FINANCE_THEME_CHOICE__';
      }
@@ -295,6 +298,30 @@ class ThemeLayout {
                });
           });
 
+
+          // Finanzas resuelve la sección en Blade, incluidas rutas de detalle y alias.
+          if (this.sidebar) {
+               const reveal = () => {
+                    const active = this.sidebar.querySelector('[aria-current="page"]');
+                    const list = this.sidebar.querySelector('.simplebar-content-wrapper');
+                    if (!active || !list) return;
+
+                    const rect = active.getBoundingClientRect();
+                    const bounds = list.getBoundingClientRect();
+                    if (rect.bottom > bounds.bottom || rect.top < bounds.top) {
+                         list.scrollTop += rect.top - bounds.top - (bounds.height - rect.height) / 2;
+                    }
+               };
+               window.addEventListener('load', reveal, { once: true });
+               document.addEventListener('finance:appearance', () => requestAnimationFrame(reveal));
+               document.addEventListener('keydown', event => {
+                    if (event.key === 'Escape' && this.html.classList.contains('sidebar-enable')) {
+                         event.preventDefault();
+                         this.closeMobileSidebar();
+                    }
+               });
+               return;
+          }
 
           if (document.querySelector(".navbar-nav")) {
                // Activate the menu in left side bar based on url
@@ -381,7 +408,7 @@ class ThemeLayout {
 
           this.config.theme = theme;
           this.html.setAttribute('data-bs-theme', theme);
-          sessionStorage.setItem(this.themeStorageKey, theme);
+          savePreference(this.themeStorageKey, theme);
           this.syncThemeColor();
           this.setSwitchFromConfig();
      }
@@ -451,7 +478,7 @@ class ThemeLayout {
           menuToggleButtons.forEach(function (menuToggleBtn) {
                menuToggleBtn.addEventListener('click', function (event) {
                     event.preventDefault();
-                    self.toggleSidebar();
+                    self.toggleSidebar(menuToggleBtn);
                });
           });
 
@@ -468,7 +495,7 @@ class ThemeLayout {
           return window.innerWidth > this.sidebarBreakpoint;
      }
 
-     toggleSidebar() {
+     toggleSidebar(trigger) {
           if (this.isDesktopSidebar()) {
                this.toggleDesktopSidebar();
 
@@ -478,7 +505,7 @@ class ThemeLayout {
           if (this.html.classList.contains('sidebar-enable')) {
                this.closeMobileSidebar();
           } else {
-               this.openMobileSidebar();
+               this.openMobileSidebar(trigger);
           }
      }
 
@@ -488,7 +515,7 @@ class ThemeLayout {
           this.closeMobileSidebar();
           this.html.classList.remove('sidebar-hidden', 'sidebar-hover');
           this.html.classList.toggle('sidebar-collapsed', shouldCollapse);
-          sessionStorage.setItem(this.sidebarStorageKey, shouldCollapse ? 'true' : 'false');
+          savePreference(this.sidebarStorageKey, shouldCollapse ? 'true' : 'false');
           this.syncSidebarToggleButtons();
      }
 
@@ -497,8 +524,16 @@ class ThemeLayout {
                ? !this.html.classList.contains('sidebar-collapsed')
                : this.html.classList.contains('sidebar-enable');
 
+          const desktop = this.isDesktopSidebar();
+          if (this.sidebar) this.sidebar.inert = !desktop && !isExpanded;
+
           document.querySelectorAll('.button-toggle-menu').forEach(function (button) {
                button.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+               if (!desktop) {
+                    const openLabel = button.closest('.finance-bottom-nav') ? 'Más opciones' : 'Mostrar menú';
+                    button.setAttribute('aria-label', isExpanded ? 'Cerrar menú' : openLabel);
+                    return;
+               }
                button.setAttribute(
                     'aria-label',
                     isExpanded ? 'Contraer barra lateral' : 'Mostrar barra lateral'
@@ -506,11 +541,18 @@ class ThemeLayout {
           });
      }
 
-     openMobileSidebar() {
+     openMobileSidebar(trigger) {
+          this.sidebarTrigger = trigger;
+          this.previousOverflow = document.body.style.overflow;
           this.html.classList.remove('sidebar-collapsed');
           this.html.classList.add('sidebar-enable');
           this.syncSidebarToggleButtons();
           this.showBackdrop();
+          if (!this.sidebar) return;
+
+          this.background = document.querySelectorAll('.wrapper > .topbar:not([inert]), .wrapper > .page-container:not([inert]), .finance-bottom-nav:not([inert])');
+          this.background.forEach(element => element.inert = true);
+          this.sidebar.querySelector('.button-toggle-menu')?.focus({ preventScroll: true });
      }
 
      showBackdrop() {
@@ -527,11 +569,18 @@ class ThemeLayout {
      }
 
      closeMobileSidebar() {
+          if (!this.html.classList.contains('sidebar-enable')) return;
           this.html.classList.remove('sidebar-enable');
           document.querySelector('.finance-sidebar-backdrop')?.remove();
-          document.body.style.overflow = null;
-          document.body.style.paddingRight = null;
+          document.body.style.overflow = this.previousOverflow || '';
+          this.background?.forEach(element => element.inert = false);
+          this.background = null;
           this.syncSidebarToggleButtons();
+          const trigger = this.sidebarTrigger?.getClientRects().length
+               ? this.sidebarTrigger
+               : [...document.querySelectorAll('.button-toggle-menu')].find(el => !el.closest('[inert]') && el.getClientRects().length);
+          trigger?.focus({ preventScroll: true });
+          this.sidebarTrigger = null;
      }
 
      initWindowSize() {
@@ -552,7 +601,7 @@ class ThemeLayout {
                self.changeMenuSize(self.config.menu?.size || 'default', false);
                self.html.classList.toggle(
                     'sidebar-collapsed',
-                    sessionStorage.getItem(self.sidebarStorageKey) === 'true'
+                    readPreference(self.sidebarStorageKey) === 'true'
                );
           }
 
@@ -561,7 +610,7 @@ class ThemeLayout {
 
      setSwitchFromConfig() {
      
-          sessionStorage.setItem('__THEME_CONFIG__', JSON.stringify(this.config));
+          savePreference('__THEME_CONFIG__', JSON.stringify(this.config));
      
           document.querySelectorAll('.settings-bar input[type=radio]').forEach(function (checkbox) {
                checkbox.checked = false;

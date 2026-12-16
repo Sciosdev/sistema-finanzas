@@ -6,6 +6,7 @@ use App\Models\Finance\Reminder;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class FinanceReminderService
 {
@@ -42,7 +43,11 @@ class FinanceReminderService
                 ->where('status', 'pending')
                 ->whereDate('due_date', '<', $today->toDateString())
                 ->count(),
-            'soon_total' => $upcoming->filter(fn (Reminder $reminder) => $this->isSoon($reminder))->count(),
+            // El contador cubre todos los avisos, aunque la tarjeta solo muestre ocho filas.
+            'soon_total' => Reminder::where('user_id', $user->id)->where('status', 'pending')
+                ->whereBetween('due_date', [$today->toDateString(), $today->copy()->addDays(365)->endOfDay()->toDateTimeString()])
+                ->get(['due_date', 'notify_days_before'])
+                ->filter(fn (Reminder $reminder) => $this->isSoon($reminder))->count(),
         ];
     }
 
@@ -59,13 +64,33 @@ class FinanceReminderService
 
     public function complete(Reminder $reminder, ?Carbon $completedOn = null): ?Reminder
     {
-        $completedOn ??= now();
+        return $this->resolve($reminder, 'done', $completedOn);
+    }
 
-        $reminder->update([
-            'status' => 'done',
-            'completed_on' => $completedOn->toDateString(),
-        ]);
+    public function skip(Reminder $reminder): ?Reminder
+    {
+        return $this->resolve($reminder, 'skipped');
+    }
 
+    private function resolve(Reminder $reminder, string $status, ?Carbon $completedOn = null): ?Reminder
+    {
+        return DB::transaction(function () use ($reminder, $status, $completedOn) {
+            $current = Reminder::whereKey($reminder->id)->lockForUpdate()->firstOrFail();
+            if ($current->status !== 'pending') {
+                return null;
+            }
+
+            $current->update([
+                'status' => $status,
+                'completed_on' => $status === 'done' ? ($completedOn ?? today())->toDateString() : null,
+            ]);
+
+            return $this->scheduleNext($current);
+        });
+    }
+
+    private function scheduleNext(Reminder $reminder): ?Reminder
+    {
         $nextDate = $this->nextDueDate($reminder);
 
         if (! $nextDate) {

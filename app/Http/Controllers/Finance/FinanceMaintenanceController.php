@@ -44,6 +44,7 @@ class FinanceMaintenanceController extends Controller
 
             return redirect()
                 ->route('finance.security.index')
+                ->with('security_section', 'maintenance')
                 ->with('error', 'No se ejecutaron las migraciones porque falló el backup automático. '.($backup['message'] ?? ''));
         }
 

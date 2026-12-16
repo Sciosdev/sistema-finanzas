@@ -38,12 +38,12 @@
         $nextFreeApplied = round(max(0, $nextApplied - $nextRefundApplied), 2);
         $nextEffective = $nextInstallment ? (float) ($effectiveDue[$nextInstallment->id] ?? 0) : 0.0;
     @endphp
-    <div class="card finance-credit-card" id="credit-{{ $credit->id }}" style="border-left: 4px solid {{ $creditorStyle['color'] }};" data-creditor-key="{{ $creditorKey }}" data-current-due="{{ $creditCurrentDue }}" data-balance="{{ $creditPending }}">
+    <div class="card finance-credit-card" id="credit-{{ $credit->id }}" aria-labelledby="credit-title-{{ $credit->id }}" style="border-left: 4px solid {{ $creditorStyle['color'] }};" data-creditor-key="{{ $creditorKey }}" data-current-due="{{ $creditCurrentDue }}" data-balance="{{ $creditPending }}">
         <div class="card-header finance-credit-header d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
             <div>
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                    <h4 class="card-title mb-0">{{ $credit->name }}</h4>
-                    <span class="badge" style="background: {{ $creditorStyle['soft'] }}; color: {{ $creditorStyle['text'] }}; border: 1px solid {{ $creditorStyle['color'] }};">
+                    <h4 class="card-title mb-0" id="credit-title-{{ $credit->id }}">{{ $credit->name }}</h4>
+                    <span class="badge credit-owner" style="background: {{ $creditorStyle['soft'] }}; color: {{ $creditorStyle['text'] }}; border: 1px solid {{ $creditorStyle['color'] }};">
                         Se debe a {{ $creditorName }}
                     </span>
                     @if ($credit->is_manual_schedule)
@@ -59,7 +59,7 @@
                     @endif
                 </p>
                 @if ($nextInstallment)
-                    <p class="mb-0 mt-1 small">
+                    <p class="mb-0 mt-1 small credit-due">
                         <span class="text-muted">Siguiente mensualidad ({{ $nextInstallment->period_month?->format('Y-m') }}):</span>
                         <span class="ms-1">en flujo {{ $nextInstallment->effectiveDueDate()?->format('Y-m-d') ?? '-' }}</span>
                         <span class="ms-1">original {{ $money($nextOriginal) }}</span>
@@ -74,18 +74,18 @@
                 @endif
             </div>
             <div class="finance-credit-balances d-flex align-items-center flex-wrap gap-2">
-                <span class="badge badge-soft-success">Pagado total {{ $money($creditPaid) }}</span>
-                <span class="badge badge-soft-primary">Mensualidades {{ $money($creditInstallmentPaid) }}</span>
-                <span class="badge badge-soft-info">Abonos libres {{ $money($creditFreePaid) }}</span>
+                <span class="badge badge-soft-success">Pagado total <span>{{ $money($creditPaid) }}</span></span>
+                <span class="badge badge-soft-primary">Mensualidades <span>{{ $money($creditInstallmentPaid) }}</span></span>
+                <span class="badge badge-soft-info">Abonos libres <span>{{ $money($creditFreePaid) }}</span></span>
                 @if (($totals['refunded'] ?? 0) > 0)
-                    <span class="badge badge-soft-info">Devoluciones {{ $money($totals['refunded']) }}</span>
+                    <span class="badge badge-soft-info">Devoluciones <span>{{ $money($totals['refunded']) }}</span></span>
                 @endif
-                <span class="badge badge-soft-warning">Saldo real {{ $money($creditPending) }}</span>
-                <a href="#free-payments-{{ $credit->id }}" class="btn btn-sm btn-outline-primary" data-credit-open>Ver abonos</a>
+                <span class="badge badge-soft-warning">Saldo real <span>{{ $money($creditPending) }}</span></span>
+                <a href="#free-payments-{{ $credit->id }}" class="btn btn-sm btn-outline-primary" data-credit-open aria-label="Ver abonos de {{ $credit->name }}">Ver abonos</a>
             </div>
         </div>
         <details class="finance-credit-details" data-credit-details @if (($expandedCreditId ?? null) === $credit->id) open @endif>
-            <summary class="card-body border-top fw-semibold">Ver mensualidades y editar</summary>
+            <summary class="card-body border-top fw-semibold" aria-label="Ver mensualidades y editar {{ $credit->name }}">Ver mensualidades y editar</summary>
             <div data-credit-detail-content data-credit-id="{{ $credit->id }}" data-url="{{ route('finance.credits.details', $credit) }}" data-loaded="{{ ($expandedCreditId ?? null) === $credit->id ? '1' : '0' }}">
                 @if (($expandedCreditId ?? null) === $credit->id)
                     @include('finance.credits.details')

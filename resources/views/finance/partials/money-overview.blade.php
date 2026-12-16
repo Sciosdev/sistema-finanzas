@@ -10,7 +10,8 @@
     $hasAnyAmount = $moneyAccounts->contains(fn ($account) => abs((float) ($expectedBalances[$account->id]['expected'] ?? 0)) > 0.005);
 @endphp
 
-<div class="card border-success border-opacity-25" data-money-overview>
+<div class="card border-success border-opacity-25" data-money-overview data-today="{{ today()->toDateString() }}"
+     data-last-cut="{{ data_get(collect($expectedBalances)->first(), 'movement_since')?->toDateString() }}">
     <div class="card-body py-3">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-2">
             <div>
@@ -18,7 +19,7 @@
                     <i data-lucide="wallet" class="me-1"></i>Dinero disponible (estimado)
                     <span class="badge bg-info-subtle text-info ms-1 d-none" data-money-preview>con este movimiento</span>
                 </div>
-                <div class="fs-3 fw-bold text-success" data-money-total data-base="{{ round((float) $moneyTotal, 2) }}">{{ $moneyFmt($moneyTotal) }}</div>
+                <div class="fs-3 fw-bold text-success" data-money-total aria-live="polite" aria-atomic="true" data-base="{{ round((float) $moneyTotal, 2) }}">{{ $moneyFmt($moneyTotal) }}</div>
             </div>
             @if (! empty($cashIds))
                 <div class="text-end">
@@ -33,7 +34,7 @@
                 @php($expected = round((float) ($expectedBalances[$account->id]['expected'] ?? 0), 2))
                 <span class="badge rounded-pill bg-body-tertiary text-body border d-inline-flex align-items-center {{ abs($expected) > 0.005 ? '' : 'd-none' }}"
                       data-money-pill="{{ $account->id }}" data-base="{{ $expected }}" data-cash="{{ $account->isCash() ? 1 : 0 }}">
-                    <span class="rounded-circle d-inline-block me-1" style="width: 8px; height: 8px; background: {{ $account->color ?: '#4d5761' }}"></span>
+                    <span class="rounded-circle d-inline-block me-1" style="width: 8px; height: 8px; background: {{ preg_match('/^#[0-9a-f]{6}$/i', $account->color ?? '') ? $account->color : '#4d5761' }}"></span>
                     {{ $account->name }}: <span class="ms-1" data-money-amount>{{ $moneyFmt($expected) }}</span>
                 </span>
             @endforeach
@@ -62,11 +63,12 @@
             return;
         }
 
+        const dateField = form.querySelector('[name="happened_on"]');
         const typeField = form.querySelector('[name="movement_type"]');
         const amountField = form.querySelector('[name="amount"]');
         const accountField = form.querySelector('[name="account_id"]');
 
-        if (!typeField || !amountField || !accountField) {
+        if (!dateField || !typeField || !amountField || !accountField) {
             return;
         }
 
@@ -83,11 +85,13 @@
             return pill ? pill.dataset.cash === '1' : false;
         };
 
-        // Efecto del movimiento original (ya contado en la base) — solo al editar.
+        // Mismo intervalo que expectedBalances. El saldo declarado ya incluye el día del corte.
+        const included = (account, date) => date && date <= overview.dataset.today
+            && date > overview.dataset.lastCut && pills.some(pill => pill.dataset.moneyPill === account);
         const origAccount = form.dataset.originalAccount || '';
         const origAmountRaw = parseFloat(form.dataset.originalAmount);
         const origSign = signOf(form.dataset.originalType || '');
-        const origEffect = (origAccount !== '' && isFinite(origAmountRaw) && origSign !== 0)
+        const origEffect = (included(origAccount, form.dataset.originalDate) && isFinite(origAmountRaw) && origSign !== 0)
             ? origSign * origAmountRaw
             : 0;
 
@@ -95,7 +99,7 @@
             const newSign = signOf(typeField.value);
             const newAmount = parseFloat(amountField.value);
             const newAccount = accountField.value;
-            const newValid = newSign !== 0 && newAccount !== '' && isFinite(newAmount) && newAmount > 0;
+            const newValid = newSign !== 0 && included(newAccount, dateField.value) && isFinite(newAmount) && newAmount > 0;
             const newEffect = newValid ? newSign * newAmount : 0;
 
             const totalDelta = newEffect - origEffect;
@@ -144,14 +148,16 @@
                 pill.classList.toggle('border-info', changed && affected);
             });
 
+            overview.querySelector('[data-money-empty]')?.classList.toggle('d-none', pills.some(pill => !pill.classList.contains('d-none')));
             if (previewEl) {
                 previewEl.classList.toggle('d-none', !changed);
             }
         };
 
-        [typeField, amountField, accountField].forEach((field) => {
+        [dateField, typeField, amountField, accountField].forEach((field) => {
             field.addEventListener('input', render);
             field.addEventListener('change', render);
         });
+        render();
     });
 </script>

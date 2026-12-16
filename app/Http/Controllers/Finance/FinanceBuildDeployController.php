@@ -40,16 +40,19 @@ class FinanceBuildDeployController extends Controller
 
         // Aceptar únicamente .zip (extensión del archivo subido).
         if (strtolower((string) $file->getClientOriginalExtension()) !== 'zip') {
-            return back()->with('error', 'Solo se aceptan archivos .zip.');
+            return back()->with('security_section', 'maintenance')->with('error', 'Solo se aceptan archivos .zip.');
         }
 
-        $stored = $file->store('build-deploys-tmp');
-        $path = Storage::disk('local')->path($stored);
+        $disk = Storage::disk('local');
+        $stored = $file->store('build-deploys-tmp', 'local');
+        if (! $stored) {
+            return back()->with('security_section', 'maintenance')->with('error', 'No se pudo guardar temporalmente el ZIP. No se actualizó el build.');
+        }
 
-        $result = $this->builds->deployFromZip($path);
-
-        if (is_file($path)) {
-            @unlink($path);
+        try {
+            $result = $this->builds->deployFromZip($disk->path($stored));
+        } finally {
+            $disk->delete($stored);
         }
 
         if (! ($result['ok'] ?? false)) {
@@ -57,7 +60,7 @@ class FinanceBuildDeployController extends Controller
                 'file' => $file->getClientOriginalName(),
             ]);
 
-            return back()->with('error', $result['message'] ?? 'No se pudo montar el build.');
+            return back()->with('security_section', 'maintenance')->with('error', $result['message'] ?? 'No se pudo montar el build.');
         }
 
         return redirect()
@@ -81,7 +84,7 @@ class FinanceBuildDeployController extends Controller
         if (! ($result['ok'] ?? false)) {
             $this->failures->report($request->user(), 'build', 'rollback', $result['message'] ?? 'No se pudo restaurar el build.');
 
-            return back()->with('error', $result['message'] ?? 'No se pudo restaurar el build.');
+            return back()->with('security_section', 'maintenance')->with('error', $result['message'] ?? 'No se pudo restaurar el build.');
         }
 
         return redirect()
@@ -102,6 +105,6 @@ class FinanceBuildDeployController extends Controller
             $this->failures->report($request->user(), 'build', 'cleanup', $result['message'] ?? 'No se pudieron limpiar los respaldos.');
         }
 
-        return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
+        return back()->with('security_section', 'maintenance')->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 }

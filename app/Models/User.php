@@ -58,9 +58,14 @@ class User extends Authenticatable
 
     public function isFinanceOwner(): bool
     {
+        return self::isFinanceOwnerEmail($this->email);
+    }
+
+    public static function isFinanceOwnerEmail(string $email): bool
+    {
         $ownerEmail = trim((string) config('finance.owner_email'));
 
-        return $ownerEmail !== '' && strcasecmp($this->email, $ownerEmail) === 0;
+        return $ownerEmail !== '' && strcasecmp($email, $ownerEmail) === 0;
     }
 
     public function financeAccounts(): HasMany

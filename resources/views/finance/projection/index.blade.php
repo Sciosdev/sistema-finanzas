@@ -224,35 +224,65 @@
     $creditAccounts = $creditAccounts ?? collect();
     $creditCostLabels = [
         'total_percent' => 'Porcentaje total',
-        'fixed_fee' => 'ComisiÃ³n fija',
-        'percent_plus_fee' => 'Porcentaje + comisiÃ³n',
+        'fixed_fee' => 'Comisión fija',
+        'percent_plus_fee' => 'Porcentaje + comisión',
     ];
     $creditStrategyLabels = [
         'balanced' => 'Balanceado',
         'cheapest' => 'Menor costo',
         'lowest_monthly' => 'Menor mensualidad',
-        'safest_flow' => 'Flujo mÃ¡s seguro',
+        'safest_flow' => 'Flujo más seguro',
     ];
 @endphp
 
 @include('finance.partials.flash')
 
-<div class="row align-items-center mb-3">
+<div class="finance-planner" data-planner data-plan-initial="{{ $creditSimulation ? 'simular' : 'periodos' }}"
+    @if ($errors->any() || session('success') || session('error')) data-plan-response @endif>
+<div class="row plan-heading align-items-center mb-3">
     <div class="col-md-6">
-        <h4 class="mb-0 fw-semibold">Planificador de flujo</h4>
+        <h1 class="h4 mb-0 fw-semibold">Planificador de flujo</h1>
         <p class="text-muted mb-0 small">Proyección diaria del {{ $meta['start_date'] }} al {{ $meta['end_date'] }} sobre la misma base conciliada que los cortes.</p>
     </div>
     <div class="col-md-6">
-        <div class="d-flex justify-content-md-end gap-2 mt-2 mt-md-0">
+        <div class="plan-horizons d-flex justify-content-md-end gap-2 mt-2 mt-md-0">
             @foreach ($horizons as $option)
                 <a href="{{ route('finance.projection.index', ['horizonte' => $option]) }}"
-                   class="btn {{ $horizon === $option ? 'btn-primary' : 'btn-outline-primary' }}">
+                   @if ($horizon === $option) aria-current="page" @endif class="btn {{ $horizon === $option ? 'btn-primary' : 'btn-outline-primary' }}">
                     {{ $option }} días
                 </a>
             @endforeach
         </div>
     </div>
 </div>
+
+<dl class="plan-overview" hidden>
+    <div>
+        <dt>Saldo inicial</dt>
+        <dd>{{ $money($meta['starting_balance']) }}</dd>
+    </div>
+    <div>
+        <dt>Saldo seguro final</dt>
+        <dd @class(['text-danger' => $summary['end_balance_safe'] < $meta['buffer']])>{{ $money($summary['end_balance_safe']) }}</dd>
+    </div>
+    <div>
+        <dt>Saldo proyectado final</dt>
+        <dd @class(['text-danger' => $summary['end_balance_projected'] < $meta['buffer']])>{{ $money($summary['end_balance_projected']) }}</dd>
+    </div>
+</dl>
+
+<nav class="plan-nav" aria-label="Secciones del Planificador" hidden>
+    @foreach ([
+        'periodos' => ['calendar-range', 'Periodos'],
+        'diario' => ['list-filter', 'Diario'],
+        'limites' => ['gauge', 'Límites'],
+        'simular' => ['calculator', 'Simular'],
+        'opciones' => ['credit-card', 'Opciones'],
+        'ajustes' => ['settings-2', 'Ajustes'],
+    ] as $section => [$icon, $label])
+        <a href="#plan-{{ $section }}" data-plan-link="{{ $section }}"><i data-lucide="{{ $icon }}" aria-hidden="true"></i>{{ $label }}</a>
+    @endforeach
+</nav>
 
 @if (in_array('no_baseline_cut', $warnings, true))
     <div class="alert alert-info d-flex align-items-center" role="alert">
@@ -275,9 +305,10 @@
     </div>
 @endif
 
+<div id="plan-periodos" data-plan-section="periodos" tabindex="-1">
 @include('finance.projection.partials.period-plan')
 
-<div class="card border-info">
+<div class="card border-info" id="plan-recomendado" tabindex="-1">
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
             <h4 class="card-title mb-0">Plan recomendado</h4>
@@ -639,7 +670,7 @@
         </div>
 
         <div class="table-responsive mb-3">
-            <table class="table table-sm align-middle mb-0">
+            <table data-plan-width="normal" class="table table-sm align-middle mb-0">
                 <thead>
                     <tr>
                         <th>Presupuesto por categoría</th>
@@ -652,11 +683,11 @@
                 <tbody>
                     @forelse ($decisionCategoryBudget as $row)
                         <tr>
-                            <td class="fw-semibold">{{ $row['category_name'] }}</td>
-                            <td class="text-end">{{ $money($row['budget_total']) }}</td>
-                            <td class="text-end">{{ $money($row['daily_allowance']) }}</td>
-                            <td class="text-end">{{ $money($row['recommended_today']) }}</td>
-                            <td class="small text-muted">{{ $row['message'] }}</td>
+                            <td data-plan-column="Presupuesto por categoría" class="fw-semibold">{{ $row['category_name'] }}</td>
+                            <td data-plan-column="Total" class="text-end">{{ $money($row['budget_total']) }}</td>
+                            <td data-plan-column="Diario" class="text-end">{{ $money($row['daily_allowance']) }}</td>
+                            <td data-plan-column="Hoy" class="text-end">{{ $money($row['recommended_today']) }}</td>
+                            <td data-plan-column="Mensaje" class="small text-muted">{{ $row['message'] }}</td>
                         </tr>
                     @empty
                         <tr>
@@ -679,7 +710,7 @@
     </div>
 </div>
 
-<div class="row">
+<div class="row plan-baseline">
     <div class="col-6 col-lg-2">
         <div class="card">
             <div class="card-body">
@@ -995,7 +1026,7 @@
         @endif
 
         <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
+            <table data-plan-width="normal" class="table table-sm align-middle mb-0">
                 <thead>
                     <tr>
                         <th>Categoria</th>
@@ -1010,13 +1041,13 @@
                 <tbody>
                     @forelse ($survivalRows as $row)
                         <tr>
-                            <td class="fw-semibold">{{ $row['category_name'] }}</td>
-                            <td class="text-end">{{ $money($row['budget_total']) }}</td>
-                            <td class="text-end">{{ $money($row['daily_allowance']) }}</td>
-                            <td class="text-end text-danger">{{ $money($row['already_spent_in_window']) }}</td>
-                            <td class="text-end {{ $row['remaining_for_category'] < 0 ? 'text-danger' : 'text-success' }}">{{ $money($row['remaining_for_category']) }}</td>
-                            <td class="text-end fw-semibold">{{ $money($row['recommended_today']) }}</td>
-                            <td class="small text-muted">{{ $row['message'] }}</td>
+                            <td data-plan-column="Categoria" class="fw-semibold">{{ $row['category_name'] }}</td>
+                            <td data-plan-column="Presupuesto total" class="text-end">{{ $money($row['budget_total']) }}</td>
+                            <td data-plan-column="Recomendado diario" class="text-end">{{ $money($row['daily_allowance']) }}</td>
+                            <td data-plan-column="Gastado en ventana" class="text-end text-danger">{{ $money($row['already_spent_in_window']) }}</td>
+                            <td data-plan-column="Restante" class="text-end {{ $row['remaining_for_category'] < 0 ? 'text-danger' : 'text-success' }}">{{ $money($row['remaining_for_category']) }}</td>
+                            <td data-plan-column="Recomendado hoy" class="text-end fw-semibold">{{ $money($row['recommended_today']) }}</td>
+                            <td data-plan-column="Mensaje" class="small text-muted">{{ $row['message'] }}</td>
                         </tr>
                     @empty
                         <tr>
@@ -1028,8 +1059,9 @@
         </div>
     </div>
 </div>
+</div>
 
-<div class="card border-primary">
+<div class="card border-primary" id="plan-limites" data-plan-section="limites" tabindex="-1">
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
             <h4 class="card-title mb-0">Límites de gasto</h4>
@@ -1072,7 +1104,7 @@
         </div>
 
         <div class="table-responsive mb-3">
-            <table class="table table-sm align-middle mb-0">
+            <table data-plan-width="wide" class="table table-sm align-middle mb-0">
                 <thead>
                     <tr>
                         <th>Categoría</th>
@@ -1090,18 +1122,18 @@
                 <tbody>
                     @forelse ($spendingLimitRows as $limit)
                         <tr>
-                            <td class="fw-semibold">{{ $limit['category_name'] }}</td>
-                            <td>{{ $periodLabels[$limit['period_type']] ?? $limit['period_type'] }}</td>
-                            <td class="text-end">{{ $money($limit['limit_amount']) }}</td>
-                            <td class="text-end text-danger">{{ $money($limit['spent_amount']) }}</td>
-                            <td class="text-end {{ $limit['remaining_amount'] <= 0 ? 'text-danger' : 'text-success' }}">{{ $money($limit['remaining_amount']) }}</td>
-                            <td class="text-end fw-semibold">{{ $money($limit['recommended_today']) }}</td>
-                            <td class="text-end">{{ number_format((float) $limit['used_percent'], 2) }}%</td>
-                            <td>
+                            <td data-plan-column="Categoría" class="fw-semibold">{{ $limit['category_name'] }}</td>
+                            <td data-plan-column="Periodo">{{ $periodLabels[$limit['period_type']] ?? $limit['period_type'] }}</td>
+                            <td data-plan-column="Límite" class="text-end">{{ $money($limit['limit_amount']) }}</td>
+                            <td data-plan-column="Gastado" class="text-end text-danger">{{ $money($limit['spent_amount']) }}</td>
+                            <td data-plan-column="Restante" class="text-end {{ $limit['remaining_amount'] <= 0 ? 'text-danger' : 'text-success' }}">{{ $money($limit['remaining_amount']) }}</td>
+                            <td data-plan-column="Recomendado hoy" class="text-end fw-semibold">{{ $money($limit['recommended_today']) }}</td>
+                            <td data-plan-column="% usado" class="text-end">{{ number_format((float) $limit['used_percent'], 2) }}%</td>
+                            <td data-plan-column="Estado">
                                 <span class="badge {{ $limitBadges[$limit['status']]['class'] }}">{{ $limitBadges[$limit['status']]['label'] }}</span>
                             </td>
-                            <td class="small text-muted">{{ $limit['message'] }}</td>
-                            <td class="text-end">
+                            <td data-plan-column="Mensaje" class="small text-muted">{{ $limit['message'] }}</td>
+                            <td data-plan-column="Acciones" class="text-end">
                                 <div class="d-flex justify-content-end gap-1">
                                     <form method="POST" action="{{ route('finance.spending-limits.update', $limit['id']) }}">
                                         @csrf
@@ -1131,6 +1163,7 @@
             </table>
         </div>
 
+        <h5 class="plan-extra" hidden>Crear un límite de gasto</h5>
         <form method="POST" action="{{ route('finance.spending-limits.store') }}" class="row g-3 align-items-end">
             @csrf
             <div class="col-md-3">
@@ -1162,7 +1195,7 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label" for="spending_limit_notes">Notas</label>
-                <input type="text" class="form-control" id="spending_limit_notes" name="notes" value="{{ old('notes') }}">
+                <input type="text" class="form-control" id="spending_limit_notes" name="notes" value="{{ old('period_type') ? old('notes') : '' }}">
             </div>
             <div class="col-md-1">
                 <button class="btn btn-primary w-100" type="submit" @disabled($expenseCategories->isEmpty())>
@@ -1173,16 +1206,17 @@
     </div>
 </div>
 
-<div class="card border-info">
-    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+<div class="card border-info plan-credit" data-plan-section="simular opciones">
+    <div id="plan-simular" data-plan-section="simular" tabindex="-1" class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
-            <h4 class="card-title mb-0">Comparador de crÃ©dito / efectivo</h4>
+            <h4 class="card-title mb-0">Comparador de crédito y efectivo</h4>
             <p class="text-muted small mb-0">Simula opciones sin crear deuda real ni mensualidades.</p>
         </div>
-        <span class="badge badge-soft-info">Solo simulaciÃ³n</span>
+        <span class="badge badge-soft-info">Solo simulación</span>
     </div>
     <div class="card-body">
-        <form method="GET" action="{{ route('finance.credit-simulation.simulate') }}" class="row g-3 align-items-end mb-3">
+        <div data-plan-section="simular">
+        <form data-plan-scenario method="GET" action="{{ route('finance.credit-simulation.simulate') }}" class="row g-3 align-items-end mb-3">
             <div class="col-md-3">
                 <label class="form-label" for="credit_simulation_amount">Monto que necesito</label>
                 <input type="number" step="0.01" min="1" class="form-control" id="credit_simulation_amount" name="amount"
@@ -1192,7 +1226,7 @@
                 <label class="form-label" for="credit_simulation_horizon">Horizonte</label>
                 <select class="form-select" id="credit_simulation_horizon" name="horizon_days" required>
                     @foreach ($horizons as $option)
-                        <option value="{{ $option }}" @selected((int) $creditSimulationInput['horizon_days'] === (int) $option)>{{ $option }} dÃ­as</option>
+                        <option value="{{ $option }}" @selected((int) $creditSimulationInput['horizon_days'] === (int) $option)>{{ $option }} días</option>
                     @endforeach
                 </select>
             </div>
@@ -1211,6 +1245,10 @@
             </div>
         </form>
 
+        @if ($creditOptions->where('is_active', true)->isEmpty())
+            <p class="plan-extra" hidden>Para comparar escenarios, <a href="#plan-opciones">registra o activa una opción de crédito</a>.</p>
+        @endif
+
         @if ($creditSimulation)
             @php
                 $simulatedOptionsById = collect($creditSimulation['options'])->keyBy('id');
@@ -1219,14 +1257,18 @@
                 $lowestMonthlyCreditOption = $simulatedOptionsById->get($creditSimulation['ranking']['lowest_monthly_option_id']);
                 $safestFlowCreditOption = $simulatedOptionsById->get($creditSimulation['ranking']['safest_flow_option_id']);
                 $simulationCards = [
-                    ['label' => 'OpciÃ³n recomendada', 'option' => $recommendedCreditOption, 'metric' => $recommendedCreditOption ? $recommendedCreditOption['message'] : 'Sin opciÃ³n disponible'],
-                    ['label' => 'MÃ¡s barata', 'option' => $cheapestCreditOption, 'metric' => $cheapestCreditOption ? 'Costo ' . $money($cheapestCreditOption['total_cost']) : 'Sin opciÃ³n disponible'],
-                    ['label' => 'Menor mensualidad', 'option' => $lowestMonthlyCreditOption, 'metric' => $lowestMonthlyCreditOption ? $money($lowestMonthlyCreditOption['monthly_payment']) . ' al mes' : 'Sin opciÃ³n disponible'],
-                    ['label' => 'Flujo mÃ¡s seguro', 'option' => $safestFlowCreditOption, 'metric' => $safestFlowCreditOption ? 'Riesgo ' . ($riskBadges[$safestFlowCreditOption['simulation']['max_risk']]['label'] ?? $safestFlowCreditOption['simulation']['max_risk']) : 'Sin opciÃ³n disponible'],
+                    ['label' => 'Opción recomendada', 'option' => $recommendedCreditOption, 'metric' => $recommendedCreditOption ? $recommendedCreditOption['message'] : 'Sin opción disponible'],
+                    ['label' => 'Más barata', 'option' => $cheapestCreditOption, 'metric' => $cheapestCreditOption ? 'Costo ' . $money($cheapestCreditOption['total_cost']) : 'Sin opción disponible'],
+                    ['label' => 'Menor mensualidad', 'option' => $lowestMonthlyCreditOption, 'metric' => $lowestMonthlyCreditOption ? $money($lowestMonthlyCreditOption['monthly_payment']) . ' al mes' : 'Sin opción disponible'],
+                    ['label' => 'Flujo más seguro', 'option' => $safestFlowCreditOption, 'metric' => $safestFlowCreditOption ? 'Riesgo ' . ($riskBadges[$safestFlowCreditOption['simulation']['max_risk']]['label'] ?? $safestFlowCreditOption['simulation']['max_risk']) : 'Sin opción disponible'],
                 ];
             @endphp
 
-            <div class="row g-2 mb-3">
+        <div class="plan-extra plan-scenario-title" hidden>
+            <h5 class="mb-0">Escenario de {{ $money($creditSimulationInput['amount']) }} a {{ $creditSimulationInput['horizon_days'] }} días</h5>
+            <a href="{{ route('finance.projection.index', ['horizonte' => $horizon]) }}#plan-simular">Limpiar simulación</a>
+        </div>
+            <div class="row plan-results g-2 mb-3">
                 @foreach ($simulationCards as $card)
                     <div class="col-md-6 col-xl-3">
                         <div class="border rounded p-2 h-100">
@@ -1249,7 +1291,7 @@
             @endif
 
             <div class="table-responsive mb-4">
-                <table class="table table-sm align-middle mb-0">
+                <table data-plan-width="wide" class="table table-sm align-middle mb-0">
                     <thead>
                         <tr>
                             <th>Nombre</th>
@@ -1260,34 +1302,34 @@
                             <th class="text-end">Mensualidad</th>
                             <th>Primer pago</th>
                             <th>Riesgo simulado</th>
-                            <th class="text-end">Faltante colchÃ³n</th>
-                            <th>RecomendaciÃ³n</th>
+                            <th class="text-end">Faltante colchón</th>
+                            <th>Recomendación</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($creditSimulation['options'] as $option)
                             <tr>
-                                <td class="fw-semibold">
+                                <td data-plan-column="Nombre" class="fw-semibold">
                                     {{ $option['name'] }}
                                     @if (! $option['available'])
                                         <span class="badge badge-soft-secondary ms-1">No disponible</span>
                                     @endif
                                 </td>
-                                <td class="text-end">{{ $money($option['amount_received']) }}</td>
-                                <td class="text-end">{{ $option['available'] ? $money($option['repayment_total']) : 'â€”' }}</td>
-                                <td class="text-end">{{ $option['available'] ? $money($option['total_cost']) : 'â€”' }}</td>
-                                <td>{{ $option['term_months'] }} mes(es)</td>
-                                <td class="text-end">{{ $option['available'] ? $money($option['monthly_payment']) : 'â€”' }}</td>
-                                <td>{{ $option['first_payment_date'] }}</td>
-                                <td>
+                                <td data-plan-column="Monto recibido" class="text-end">{{ $money($option['amount_received']) }}</td>
+                                <td data-plan-column="Total a pagar" class="text-end">{{ $option['available'] ? $money($option['repayment_total']) : '—' }}</td>
+                                <td data-plan-column="Costo" class="text-end">{{ $option['available'] ? $money($option['total_cost']) : '—' }}</td>
+                                <td data-plan-column="Plazo">{{ $option['term_months'] }} mes(es)</td>
+                                <td data-plan-column="Mensualidad" class="text-end">{{ $option['available'] ? $money($option['monthly_payment']) : '—' }}</td>
+                                <td data-plan-column="Primer pago">{{ $option['first_payment_date'] }}</td>
+                                <td data-plan-column="Riesgo simulado">
                                     @if ($option['available'])
                                         <span class="badge {{ $riskBadges[$option['simulation']['max_risk']]['class'] }}">{{ $riskBadges[$option['simulation']['max_risk']]['label'] }}</span>
                                     @else
                                         <span class="text-muted small">{{ $option['unavailable_reason'] }}</span>
                                     @endif
                                 </td>
-                                <td class="text-end">{{ $option['available'] ? $money($option['simulation']['cash_needed_for_buffer']) : 'â€”' }}</td>
-                                <td class="small">
+                                <td data-plan-column="Faltante colchón" class="text-end">{{ $option['available'] ? $money($option['simulation']['cash_needed_for_buffer']) : '—' }}</td>
+                                <td data-plan-column="Recomendación" class="small">
                                     @if ($option['labels']['recommended'])<span class="badge badge-soft-primary me-1">Recomendada</span>@endif
                                     @if ($option['labels']['cheapest'])<span class="badge badge-soft-success me-1">Barata</span>@endif
                                     @if ($option['labels']['lowest_monthly'])<span class="badge badge-soft-info me-1">Mensualidad baja</span>@endif
@@ -1304,8 +1346,11 @@
                 </table>
             </div>
         @endif
+        </div>
 
-        <h5 class="fw-semibold mb-2">Registrar opciÃ³n</h5>
+        <div id="plan-opciones" data-plan-section="opciones" tabindex="-1">
+        <h5 class="fw-semibold mb-2">Registrar opción</h5>
+        <p class="plan-extra text-muted" hidden>Al registrar una opción, se guarda en el comparador. Puedes simular con ella sin contratar un crédito ni registrar un pago.</p>
         <form method="POST" action="{{ route('finance.credit-options.store') }}" class="row g-3 align-items-end mb-4">
             @csrf
             <div class="col-md-3">
@@ -1330,7 +1375,7 @@
                 <input type="number" step="0.01" min="0.01" class="form-control" id="credit_option_available_amount" name="available_amount" value="{{ old('available_amount') }}" required>
             </div>
             <div class="col-md-2">
-                <label class="form-label" for="credit_option_min_amount">MÃ­nimo</label>
+                <label class="form-label" for="credit_option_min_amount">Mínimo</label>
                 <input type="number" step="0.01" min="0" class="form-control" id="credit_option_min_amount" name="min_amount" value="{{ old('min_amount', 0) }}">
             </div>
             <div class="col-md-3">
@@ -1346,7 +1391,7 @@
                 <input type="number" step="0.0001" min="0" class="form-control" id="credit_option_cost_percent" name="cost_percent" value="{{ old('cost_percent', 0) }}">
             </div>
             <div class="col-md-2">
-                <label class="form-label" for="credit_option_fixed_fee">ComisiÃ³n fija</label>
+                <label class="form-label" for="credit_option_fixed_fee">Comisión fija</label>
                 <input type="number" step="0.01" min="0" class="form-control" id="credit_option_fixed_fee" name="fixed_fee" value="{{ old('fixed_fee', 0) }}">
             </div>
             <div class="col-md-2">
@@ -1354,12 +1399,12 @@
                 <input type="number" min="1" max="60" class="form-control" id="credit_option_term_months" name="term_months" value="{{ old('term_months', 1) }}" required>
             </div>
             <div class="col-md-1">
-                <label class="form-label" for="credit_option_payment_day">DÃ­a</label>
+                <label class="form-label" for="credit_option_payment_day">Día</label>
                 <input type="number" min="1" max="31" class="form-control" id="credit_option_payment_day" name="payment_day" value="{{ old('payment_day') }}">
             </div>
             <div class="col-md-2">
                 <label class="form-label" for="credit_option_notes">Notas</label>
-                <input type="text" class="form-control" id="credit_option_notes" name="notes" value="{{ old('notes') }}">
+                <input type="text" class="form-control" id="credit_option_notes" name="notes" value="{{ old('cost_type') ? old('notes') : '' }}">
             </div>
             <div class="col-md-2">
                 <button class="btn btn-primary w-100" type="submit">
@@ -1370,14 +1415,14 @@
 
         <h5 class="fw-semibold mb-2">Opciones registradas</h5>
         <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
+            <table data-plan-width="normal" class="table table-sm align-middle mb-0">
                 <thead>
                     <tr>
                         <th>Nombre</th>
                         <th class="text-end">Disponible</th>
                         <th>Costo</th>
                         <th>Plazo</th>
-                        <th>DÃ­a de pago</th>
+                        <th>Día de pago</th>
                         <th>Estado</th>
                         <th class="text-end">Acciones</th>
                     </tr>
@@ -1385,22 +1430,22 @@
                 <tbody>
                     @forelse ($creditOptions as $option)
                         <tr>
-                            <td class="fw-semibold">
+                            <td data-plan-column="Nombre" class="fw-semibold">
                                 {{ $option->name }}
                                 @if ($option->provider)<span class="text-muted small">({{ $option->provider }})</span>@endif
                             </td>
-                            <td class="text-end">{{ $money($option->available_amount) }}</td>
-                            <td>
+                            <td data-plan-column="Disponible" class="text-end">{{ $money($option->available_amount) }}</td>
+                            <td data-plan-column="Costo">
                                 {{ $creditCostLabels[$option->cost_type] ?? $option->cost_type }}
-                                @if ((float) $option->cost_percent > 0) Â· {{ number_format((float) $option->cost_percent, 2) }}%@endif
-                                @if ((float) $option->fixed_fee > 0) Â· {{ $money($option->fixed_fee) }}@endif
+                                @if ((float) $option->cost_percent > 0) · {{ number_format((float) $option->cost_percent, 2) }}%@endif
+                                @if ((float) $option->fixed_fee > 0) · {{ $money($option->fixed_fee) }}@endif
                             </td>
-                            <td>{{ $option->term_months }} mes(es)</td>
-                            <td>{{ $option->payment_day ?: ($option->account?->payment_day ?: 15) }}</td>
-                            <td>
+                            <td data-plan-column="Plazo">{{ $option->term_months }} mes(es)</td>
+                            <td data-plan-column="Día de pago">{{ $option->payment_day ?: ($option->account?->payment_day ?: 15) }}</td>
+                            <td data-plan-column="Estado">
                                 <span class="badge {{ $option->is_active ? 'badge-soft-success' : 'badge-soft-secondary' }}">{{ $option->is_active ? 'Activo' : 'Inactivo' }}</span>
                             </td>
-                            <td class="text-end">
+                            <td data-plan-column="Acciones" class="text-end">
                                 <div class="d-flex justify-content-end gap-1">
                                     <form method="POST" action="{{ route('finance.credit-options.update', $option) }}">
                                         @csrf
@@ -1419,7 +1464,7 @@
                                         <input type="hidden" name="is_active" value="{{ $option->is_active ? 0 : 1 }}">
                                         <button class="btn btn-sm btn-outline-warning" type="submit">{{ $option->is_active ? 'Desactivar' : 'Activar' }}</button>
                                     </form>
-                                    <form method="POST" action="{{ route('finance.credit-options.destroy', $option) }}" onsubmit="return confirm('Â¿Eliminar esta opciÃ³n?')">
+                                    <form method="POST" action="{{ route('finance.credit-options.destroy', $option) }}" onsubmit="return confirm('¿Eliminar esta opción?')">
                                         @csrf
                                         @method('DELETE')
                                         <button class="btn btn-sm btn-outline-danger" type="submit">Eliminar</button>
@@ -1429,22 +1474,25 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-3">AÃºn no tienes opciones registradas.</td>
+                            <td colspan="7" class="text-center text-muted py-3">Aún no tienes opciones registradas.</td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
+        <p class="plan-extra mb-0 mt-3" hidden><a href="#plan-simular">Ir al simulador</a></p>
+        </div>
     </div>
 </div>
 
-<div class="card">
+<div class="card" id="plan-diario" data-plan-section="diario" tabindex="-1">
     <div class="card-header">
         <h4 class="card-title mb-0">Proyección diaria</h4>
+        <p class="plan-extra text-muted small mb-0 mt-1" hidden>El saldo seguro excluye los ingresos por cobrar. El proyectado los incluye según tu configuración.</p>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0 table-sm align-middle">
+            <table data-plan-width="wide" class="table table-hover mb-0 table-sm align-middle">
                 <thead>
                     <tr>
                         <th>Fecha</th>
@@ -1463,25 +1511,25 @@
                     @foreach ($projection['days'] as $day)
                         @php($hasEvents = count($day['incomes']) + count($day['payments']) + count($day['installments']) > 0)
                         <tr>
-                            <td>
+                            <td data-plan-column="Fecha">
                                 @if ($hasEvents)
-                                    <button type="button" class="btn btn-sm btn-link p-0 me-1 align-baseline" data-bs-toggle="collapse" data-bs-target="#day-detail-{{ $day['date'] }}" aria-expanded="false" title="Ver detalle del día">
+                                    <button type="button" class="btn btn-sm btn-link p-0 me-1 align-baseline" data-bs-toggle="collapse" data-bs-target="#day-detail-{{ $day['date'] }}" aria-expanded="false" title="Ver detalle del día" aria-controls="day-detail-{{ $day['date'] }}" aria-label="Detalle del {{ $day['date'] }}">
                                         <i data-lucide="chevron-down" class="fs-16"></i>
                                     </button>
                                 @endif
                                 {{ $day['weekday_label'] }}
                             </td>
-                            <td class="text-end">{{ $money($day['opening_safe']) }}</td>
-                            <td class="text-end text-muted">{{ $money($day['opening_projected']) }}</td>
-                            <td class="text-end {{ $day['income_total'] > 0 ? 'text-success' : 'text-muted' }}">{{ $day['income_total'] > 0 ? '+' . $money($day['income_total']) : '—' }}</td>
-                            <td class="text-end {{ $day['payment_total'] > 0 ? 'text-danger' : 'text-muted' }}">{{ $day['payment_total'] > 0 ? '−' . $money($day['payment_total']) : '—' }}</td>
-                            <td class="text-end {{ $day['installment_total'] > 0 ? 'text-danger' : 'text-muted' }}">{{ $day['installment_total'] > 0 ? '−' . $money($day['installment_total']) : '—' }}</td>
-                            <td class="text-end fw-semibold {{ $day['closing_safe'] < $meta['buffer'] ? 'text-danger' : '' }}">{{ $money($day['closing_safe']) }}</td>
-                            <td class="text-end {{ $day['closing_projected'] < $meta['buffer'] ? 'text-danger' : 'text-muted' }}">{{ $money($day['closing_projected']) }}</td>
-                            <td class="text-end {{ $day['buffer_gap_safe'] < 0 ? 'text-danger' : 'text-success' }}">
+                            <td data-plan-column="Inicial seguro" class="text-end">{{ $money($day['opening_safe']) }}</td>
+                            <td data-plan-column="Inicial proyectado" class="text-end text-muted">{{ $money($day['opening_projected']) }}</td>
+                            <td data-plan-column="Ingresos" class="text-end {{ $day['income_total'] > 0 ? 'text-success' : 'text-muted' }}">{{ $day['income_total'] > 0 ? '+' . $money($day['income_total']) : '—' }}</td>
+                            <td data-plan-column="Pagos" class="text-end {{ $day['payment_total'] > 0 ? 'text-danger' : 'text-muted' }}">{{ $day['payment_total'] > 0 ? '−' . $money($day['payment_total']) : '—' }}</td>
+                            <td data-plan-column="Mensualidades" class="text-end {{ $day['installment_total'] > 0 ? 'text-danger' : 'text-muted' }}">{{ $day['installment_total'] > 0 ? '−' . $money($day['installment_total']) : '—' }}</td>
+                            <td data-plan-column="Final seguro" class="text-end fw-semibold {{ $day['closing_safe'] < $meta['buffer'] ? 'text-danger' : '' }}">{{ $money($day['closing_safe']) }}</td>
+                            <td data-plan-column="Final proyectado" class="text-end {{ $day['closing_projected'] < $meta['buffer'] ? 'text-danger' : 'text-muted' }}">{{ $money($day['closing_projected']) }}</td>
+                            <td data-plan-column="vs. colchón" class="text-end {{ $day['buffer_gap_safe'] < 0 ? 'text-danger' : 'text-success' }}">
                                 {{ ($day['buffer_gap_safe'] < 0 ? '−' : '+') . $money(abs($day['buffer_gap_safe'])) }}
                             </td>
-                            <td>
+                            <td data-plan-column="Riesgo">
                                 <span class="badge {{ $riskBadges[$day['risk']]['class'] }}">{{ $riskBadges[$day['risk']]['label'] }}</span>
                             </td>
                         </tr>
@@ -1530,7 +1578,7 @@
     </div>
 </div>
 
-<div class="card">
+<div class="card" id="plan-ajustes" data-plan-section="ajustes" tabindex="-1">
     <div class="card-header">
         <h4 class="card-title mb-0">Configuración</h4>
     </div>
@@ -1561,5 +1609,6 @@
             </div>
         </form>
     </div>
+</div>
 </div>
 @endsection

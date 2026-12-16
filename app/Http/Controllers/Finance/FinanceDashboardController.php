@@ -55,6 +55,7 @@ class FinanceDashboardController extends Controller
 
         return view('finance.dashboard', [
             'summary' => $summary,
+            'cutDifferenceDetail' => $this->buildCutDifferenceDetail($summary),
             'accounts' => $accounts,
             'categories' => $this->categoriesFor($user),
             'people' => $this->peopleFor($user),
@@ -97,6 +98,27 @@ class FinanceDashboardController extends Controller
         ]);
 
         return response()->noContent();
+    }
+
+    /**
+     * El expected_leftover del resumen es el neto del mes. Para explicar la
+     * conciliación se conservan los dos saldos guardados en el mismo corte.
+     */
+    private function buildCutDifferenceDetail(array $summary): array
+    {
+        $cut = $summary['latest_cut'];
+
+        return [
+            'title' => 'Diferencia de conciliación',
+            'amount' => $summary['difference'],
+            'explanation' => $cut
+                ? 'Corte del '.$cut->cut_date->format('d/m/Y').'. La diferencia es el saldo esperado menos el saldo real. El esperado puede incluir un saldo previo y considera los movimientos hasta esa fecha.'
+                : 'No hay un corte registrado en el mes seleccionado.',
+            'items' => $cut ? [
+                ['label' => 'Saldo esperado al corte', 'value' => $cut->expected_leftover],
+                ['label' => 'Saldo real del corte', 'value' => $cut->real_total],
+            ] : [],
+        ];
     }
 
     /**

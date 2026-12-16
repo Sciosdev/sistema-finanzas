@@ -1,3 +1,6 @@
+@php
+    $financeAppearance = config('finance.orbita_enabled') && request()->routeIs('finance.*', 'root', 'dashboard.index');
+@endphp
 <!DOCTYPE html>
 <html lang="es" data-bs-theme="dark" class="topbar-light sidebar-light">
 
@@ -16,7 +19,6 @@
 
             <div class="page-container">
                 <div class="page-content">
-
                     @yield('content')
 
                 </div>

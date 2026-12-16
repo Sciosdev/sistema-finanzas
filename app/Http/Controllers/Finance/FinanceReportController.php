@@ -57,7 +57,7 @@ class FinanceReportController extends Controller
         $monthMovements = Movement::query()
             ->with(['category', 'person'])
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->whereBetween('happened_on', [$monthStart->toDateString(), $monthEnd->copy()->endOfDay()->toDateTimeString()])
             ->get();
         $monthExpenseMovements = $monthMovements->where('movement_type', 'expense')->values();
         $expenseCategoryRows = $this->expenseCategoryRows($monthExpenseMovements);
@@ -106,7 +106,7 @@ class FinanceReportController extends Controller
 
         $movements = Movement::with(['account', 'category', 'person'])
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->whereBetween('happened_on', [$monthStart->toDateString(), $monthEnd->copy()->endOfDay()->toDateTimeString()])
             ->when($selectedCategory, fn ($query) => $query->where('category_id', $selectedCategory->id))
             ->orderBy('happened_on')
             ->orderBy('id')
@@ -137,7 +137,7 @@ class FinanceReportController extends Controller
     {
         $movements = Movement::query()
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->get();
 
         return $this->totalsFromMovements($movements);
@@ -149,7 +149,7 @@ class FinanceReportController extends Controller
             ->with(['category', 'person'])
             ->where('user_id', $user->id)
             ->where('movement_type', 'expense')
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->get();
     }
 
@@ -190,18 +190,18 @@ class FinanceReportController extends Controller
         return [
             'colors' => $colors,
             'realDistribution' => [
-                'title' => 'Distribucion real del mes',
+                'title' => 'Distribución real del mes',
                 'rows' => $realDistributionRows,
             ],
             'expenseCategories' => [
-                'title' => 'Egresos por categoria',
+                'title' => 'Egresos por categoría',
                 'rows' => $expenseCategoryRows->take(10)->values(),
             ],
             'obligationMix' => [
                 'title' => 'Obligaciones del mes',
                 'rows' => collect([
                     ['name' => 'Flujo planeado', 'amount' => (float) $obligationTotals['planned'], 'color' => $colors['planned']],
-                    ['name' => 'Creditos', 'amount' => (float) $obligationTotals['credits'], 'color' => $colors['credit']],
+                    ['name' => 'Créditos', 'amount' => (float) $obligationTotals['credits'], 'color' => $colors['credit']],
                 ])->filter(fn (array $row) => $row['amount'] > 0)->values(),
             ],
             'topIncome' => [
@@ -213,7 +213,7 @@ class FinanceReportController extends Controller
                 'rows' => $expenseCategoryRows->take(8)->values(),
             ],
             'yearPerspective' => [
-                'title' => 'Ano en perspectiva',
+                'title' => 'Año en perspectiva',
                 'labels' => $monthlyRows->pluck('label')->values(),
                 'series' => [
                     ['name' => 'Ingresos', 'data' => $monthlyRows->pluck('income')->map(fn ($value) => (float) $value)->values()],
@@ -451,7 +451,7 @@ class FinanceReportController extends Controller
             ->where('user_id', $user->id)
             ->where('movement_type', 'income')
             ->where('is_rent', true)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->get();
 
         RentalContract::with('person')
@@ -617,7 +617,7 @@ class FinanceReportController extends Controller
         }
 
         $rangeStart = $periods->min(fn (array $period) => $period['start'])->toDateString();
-        $rangeEnd = $periods->max(fn (array $period) => $period['end'])->toDateString();
+        $rangeEnd = $periods->max(fn (array $period) => $period['end'])->copy()->endOfDay()->toDateTimeString();
         $movements = Movement::query()
             ->where('user_id', $user->id)
             ->whereBetween('happened_on', [$rangeStart, $rangeEnd])

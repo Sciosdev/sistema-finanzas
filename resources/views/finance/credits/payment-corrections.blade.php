@@ -6,11 +6,11 @@
         && $row['installment']->movement?->source === 'credit_installment'
         && $row['installment']->paid_on);
 @endphp
-<div class="card mt-4" id="payment-corrections">
+<div class="card mt-4 credit-adjustment" id="payment-corrections" tabindex="-1">
     <div class="card-header">
         <h4 class="card-title mb-1">Corregir la distribución de un pago</h4>
         <p class="text-muted mb-2">Separa un cargo que quedó incluido al marcar otras compras como pagadas. Conserva el total de dinero que salió y guarda el detalle de la corrección.</p>
-        <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#payment-correction-form">Preparar corrección</button>
+        <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#payment-correction-form" aria-controls="payment-correction-form" aria-expanded="{{ old('payment_correction_form') ? 'true' : 'false' }}">Preparar corrección</button>
     </div>
     <div id="payment-correction-form" class="collapse {{ old('payment_correction_form') ? 'show' : '' }}">
         <form method="POST" action="{{ route('finance.credits.payment-corrections.store') }}" class="card-body" data-payment-correction-form>
@@ -32,17 +32,17 @@
                     <input id="correction-paid-on" type="date" name="paid_on" value="{{ $correctionOld('paid_on') }}" class="form-control" data-correction-date required>
                 </div>
             </div>
-            <div class="table-responsive mb-3" style="max-height: 300px; overflow-y: auto;">
-                <table class="table table-sm">
+            <div class="table-responsive mb-3 credit-candidates" style="max-height: 300px; overflow-y: auto;">
+                <table class="table table-sm" aria-label="Compras incluidas en la corrección">
                     <thead><tr><th>Incluir</th><th>Compra</th><th>Mensualidad</th><th>Pagado</th></tr></thead>
                     <tbody>
                     @foreach ($correctionCandidates as $row)
                         @php($candidate = $row['installment'])
                         <tr data-correction-row data-account="{{ $row['credit']->account_id }}" data-paid-on="{{ $candidate->paid_on->format('Y-m-d') }}" hidden>
-                            <td><input class="form-check-input" type="checkbox" name="installment_ids[]" value="{{ $candidate->id }}" @checked(in_array($candidate->id, $correctionOld('installment_ids', []))) data-paid-amount="{{ $candidate->paid_amount }}" aria-label="Seleccionar {{ $row['credit']->name }} {{ $candidate->installment_number }} por {{ $money($candidate->paid_amount) }}"></td>
-                            <td>{{ $row['credit']->name }}</td>
-                            <td>{{ $candidate->period_month?->format('Y-m') }} · {{ $candidate->installment_number }}/{{ $row['credit']->months }}</td>
-                            <td>{{ $money($candidate->paid_amount) }}</td>
+                            <td data-credit-label="Incluir"><input class="form-check-input" type="checkbox" name="installment_ids[]" value="{{ $candidate->id }}" @checked(in_array($candidate->id, $correctionOld('installment_ids', []))) data-paid-amount="{{ $candidate->paid_amount }}" aria-label="Seleccionar {{ $row['credit']->name }} {{ $candidate->installment_number }} por {{ $money($candidate->paid_amount) }}"></td>
+                            <td data-credit-label="Compra">{{ $row['credit']->name }}</td>
+                            <td data-credit-label="Mensualidad">{{ $candidate->period_month?->format('Y-m') }} · {{ $candidate->installment_number }}/{{ $row['credit']->months }}</td>
+                            <td data-credit-label="Pagado">{{ $money($candidate->paid_amount) }}</td>
                         </tr>
                     @endforeach
                     </tbody>
@@ -55,7 +55,7 @@
                 </div>
                 <div class="col-md-3">
                     <label for="correction-amount" class="form-label">Importe de ese cargo</label>
-                    <input id="correction-amount" name="amount" value="{{ $correctionOld('amount') }}" type="number" step="0.01" min="0.01" class="form-control" data-correction-amount required>
+                    <input id="correction-amount" name="amount" inputmode="decimal" value="{{ $correctionOld('amount') }}" type="number" step="0.01" min="0.01" class="form-control" data-correction-amount required>
                 </div>
                 <div class="col-md-3">
                     <label for="correction-category" class="form-label">Categoría del cargo</label>
@@ -86,8 +86,8 @@
                 </div>
             </div>
             <input type="hidden" name="expected_paid_total" value="0" data-correction-total>
-            <div class="alert alert-info mt-3" data-correction-preview>Selecciona la tarjeta, fecha y compras para ver la distribución.</div>
-            <p class="small text-muted">El dinero restante se aplica a las compras seleccionadas en orden de compra. Es una distribución para tu control; no afirma cómo el banco repartió el abono. Los precios de las compras se conservan.</p>
+            <div class="alert alert-info mt-3" data-correction-preview role="status" aria-atomic="true">Selecciona la tarjeta, fecha y compras para ver la distribución.</div>
+            <p class="small text-muted">El importe restante se aplica a las compras seleccionadas en orden de compra. La distribución es para tu control y puede diferir de la del banco. Los precios de las compras se conservan.</p>
             <button type="submit" class="btn btn-primary" data-correction-submit disabled>Guardar corrección documentada</button>
         </form>
     </div>
@@ -104,7 +104,7 @@
                             <form method="POST" action="{{ route('finance.credits.payment-corrections.destroy', $correction) }}" onsubmit="return confirm('¿Revertir esta corrección y restaurar las compras y movimientos originales? Solo se realizará si esos registros no han cambiado después.');">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-outline-warning">Revertir</button>
+                                <button type="submit" class="btn btn-sm btn-outline-warning" aria-label="Revertir corrección de {{ $correction->concept }}">Revertir</button>
                             </form>
                         @endif
                     </div>
@@ -126,16 +126,29 @@ document.addEventListener('DOMContentLoaded', function () {
     const money = cents => new Intl.NumberFormat('es-MX', {style: 'currency', currency: 'MXN'}).format(cents / 100);
     function update() {
         let total = 0;
+        let matches = 0;
         rows.forEach(row => {
             const visible = row.dataset.account === account.value && row.dataset.paidOn === date.value;
             row.hidden = !visible;
+            if (visible) matches++;
             const check = row.querySelector('input');
             if (!visible) check.checked = false;
             if (check.checked) total += Math.round(Number(check.dataset.paidAmount) * 100);
         });
         const charge = Math.round(Number(amount.value || 0) * 100);
         form.querySelector('[data-correction-total]').value = (total / 100).toFixed(2);
-        form.querySelector('[data-correction-preview]').textContent = `Salida de dinero registrada: ${money(total)}. Cargo separado: ${money(charge)}. Aplicado a las compras: ${money(total - charge)}. La salida total se conserva en ${money(total)}.`;
+        const preview = form.querySelector('[data-correction-preview]');
+        if (!account.value || !date.value) {
+            preview.textContent = 'Elige la tarjeta y la fecha del pago para consultar las mensualidades.';
+        } else if (!matches) {
+            preview.textContent = 'No hay mensualidades disponibles para esa tarjeta y fecha.';
+        } else if (!total) {
+            preview.textContent = 'Selecciona las mensualidades que forman parte del pago.';
+        } else if (charge <= 0 || charge >= total) {
+            preview.textContent = `Pago seleccionado de ${money(total)}. Indica un cargo mayor a cero y menor que el pago.`;
+        } else {
+            preview.textContent = `Se conservan los ${money(total)} del pago original. Se asignan ${money(charge)} al cargo separado y ${money(total - charge)} a las compras.`;
+        }
         form.querySelector('[data-correction-submit]').disabled = total <= 0 || charge <= 0 || charge >= total;
     }
     form.addEventListener('input', update);

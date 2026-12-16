@@ -1,0 +1,258 @@
+/* Las mismas tarjetas, los mismos filtros y los mismos formularios en ambas apariencias. */
+html[data-finance-appearance="orbita"] .finance-credits {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    --credit-space: clamp(15px, 1.45vw, 23px);
+
+    :is(.row, .d-flex) > * { min-width: 0; }
+    [id] { scroll-margin-block-start: 5.7rem; }
+    .credit-heading {
+        margin-inline: 0;
+        > div { padding-inline: 0; }
+        h1 {
+            font-size: clamp(1.9rem, 3vw, 2.55rem);
+            line-height: 1.12;
+            font-weight: 520 !important;
+            letter-spacing: -.046em;
+        }
+    }
+    .credit-overview {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: .95rem;
+        margin: 0;
+        > div { width: auto; margin: 0; padding: 0; grid-column: span 2; }
+        .card-body { padding: var(--credit-space); }
+        p { font-size: .91rem; font-weight: 520; }
+        :is(h3, h4) {
+            font-weight: 540 !important;
+            color: var(--ob-ink) !important;
+            letter-spacing: -.044em;
+            font-size: clamp(1.35rem, 2.2vw, 2rem);
+            margin-top: .6rem;
+        }
+        .credit-extra {
+            order: 1;
+            :is(h3, h4) { font-size: 1.42rem; }
+            &:nth-child(n+4) { grid-column: span 3; }
+            &.credit-comparison { grid-column: 1 / -1; }
+            .card { border-color: var(--ob-stroke) !important; }
+        }
+        :is(.credit-current, .credit-next) .card-body {
+            flex-wrap: wrap;
+            align-items: start !important;
+            gap: .4rem;
+            .badge { background: var(--ob-inset); color: var(--ob-ink); font-size: .77rem; font-weight: 530; }
+        }
+        .credit-current { order: -2; }
+        .credit-next { order: -1; }
+        &:not(:has(.credit-available)) :is(.credit-current,.credit-next) { grid-column: span 3; }
+        .credit-available {
+            order: -3;
+            .card-body {
+                align-items: start !important;
+                flex-direction: column !important;
+                justify-content: start !important;
+            }
+            .small { text-align: left !important; font-size: .78rem; }
+        }
+        .credit-available .card, &:not(:has(.credit-available)) .credit-current .card {
+            overflow: hidden;
+            isolation: isolate;
+            color: #fff;
+            background: var(--ob-panel);
+            border-color: #202124 !important;
+            :is(h3,h4) { color: white !important; }
+            .text-muted { color: #e5e6e9 !important; }
+            p::before {
+                content: "";
+                display: inline-block;
+                margin: 0 .55rem .08rem 0;
+                width: .56rem;
+                height: .56rem;
+                border-radius: 50%;
+                background: var(--ob-accent);
+            }
+            &::after {
+                content: "";
+                position: absolute;
+                z-index: -1;
+                inset: -3.5rem -2rem auto auto;
+                width: 8rem;
+                height: 9rem;
+                transform: rotate(28deg);
+                border: 1px solid #ffffff30;
+                border-radius: 1.3rem;
+                box-shadow: 0 0 0 10px #ffffff08, 0 0 0 22px #ffffff08;
+            }
+        }
+    }
+    .credit-commands:not([hidden]) {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: .75rem;
+        margin: 1.3rem 0;
+        nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .25rem;
+            padding: .25rem;
+            border-radius: 1.15rem;
+            border: 1px solid var(--ob-stroke);
+            background: var(--ob-inset);
+        }
+        a, button {
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            color: var(--ob-muted);
+            min-height: 44px;
+            line-height: 1.22;
+            font-size: .88rem;
+            font-weight: 560;
+            border-radius: .95rem;
+            padding: .6rem .95rem;
+            gap: .48rem;
+            &:hover { text-decoration: underline; text-underline-offset: .26em; }
+        }
+        a[aria-current] { background: var(--ob-paper); color: var(--ob-ink); box-shadow: var(--ob-lift); }
+        svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
+    }
+
+    /* Sin el script o en Clásico se conserva el recorrido vertical. */
+    &[data-credit-panel] {
+        &:not([data-credit-expanded]) .credit-extra,
+        &:not([data-credit-panel="creditors"]) #por-acreedor,
+        &:not([data-credit-panel="list"]) #mis-creditos,
+        &:not([data-credit-panel="refunds"]) #card-refunds,
+        &:not([data-credit-panel="corrections"]) #payment-corrections,
+        &:not([data-credit-panel="new"]) :is(#nuevo-credito,#carga-manual-creditos) { display: none; }
+    }
+
+    #credits-list-anchor {
+        [data-credit-status], [data-credit-creditor] {
+            border-radius: 2rem;
+            border-color: var(--ob-stroke);
+            background: transparent;
+            color: var(--ob-muted);
+            box-shadow: none;
+            min-height: 38px;
+            padding-inline: .95rem;
+            &:hover { color: var(--ob-ink); background: var(--ob-soft); }
+            &[aria-pressed="true"] { color: var(--ob-paper); background: var(--ob-ink); }
+        }
+    }
+    #por-acreedor {
+        .card-header { padding: var(--credit-space); }
+        .card-title { font-size: 1.25rem; letter-spacing: -.032em; }
+        .card-header .badge { font-weight: 520; white-space: normal; font-size: .9rem; background: var(--ob-inset); color: var(--ob-ink); }
+        .card-body > .row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit,minmax(min(100%, 295px),1fr));
+            gap: 1rem;
+            margin: 0;
+            > div { padding: 0; width: auto; margin: 0; }
+        }
+        [data-credit-creditor] {
+            color: var(--ob-ink);
+            background: var(--ob-soft) !important;
+            border-radius: 1rem !important;
+            .fw-semibold:not(.badge), .border-top > div:not(.text-muted) { color: var(--ob-ink) !important; }
+            .row { margin-top: .6rem !important; }
+            &:hover { box-shadow: var(--ob-lift); }
+        }
+        .btn { min-height: 44px; }
+        button[type="submit"] { color: var(--ob-paper) !important; background: var(--ob-ink) !important; }
+        [data-bs-toggle="modal"] { color: var(--ob-ink); border-color: var(--ob-stroke); background: var(--ob-paper); }
+    }
+
+    :is(#nuevo-credito, #carga-manual-creditos, [data-pay-select-form]) {
+        .card-header { padding: var(--credit-space); }
+        .card-title { letter-spacing: -.025em; font-size: 1.2rem; }
+        :is(.form-control,.form-select,.btn) { min-width: 0; max-width: 100%; min-height: 40px; }
+        :is(.alert-info, .alert-secondary) { color: var(--ob-ink); background: var(--ob-soft); border-color: var(--ob-stroke); }
+        .text-success { color: var(--ob-ink) !important; }
+        .text-danger { color: var(--ob-danger) !important; }
+        .btn-outline-danger { color: var(--ob-danger); border-color: var(--ob-stroke); }
+        a { color: var(--ob-ink); text-decoration: underline; text-underline-offset: .2em; }
+    }
+    [data-pay-select-form] {
+        .alert > .d-flex { gap: .75rem; flex-wrap: wrap; }
+        [data-pay-select-row] {
+            min-height: 54px;
+            cursor: pointer;
+            &:has(:checked) { background: var(--ob-soft); border-color: var(--ob-muted) !important; }
+        }
+        .form-check-input { width: 1.2rem; height: 1.2rem; flex-shrink: 0; }
+    }
+
+    #carga-manual-creditos .table { min-width: 0 !important; }
+    #carga-manual-creditos th:nth-child(4) { min-width: 9rem !important; }
+    @media (max-width: 1200px) {
+        .credit-overview {
+            .credit-available { grid-column: 1/-1; }
+            :is(.credit-current, .credit-next) { grid-column: span 3; }
+        }
+    }
+    @media (max-width: 767.98px) {
+        .credit-heading button { font-size: .87rem; }
+        .credit-overview {
+            gap: .65rem;
+            .credit-extra { grid-column: span 3; }
+            .credit-extra:first-child { grid-column: 1/-1; }
+            p { font-size: .84rem; }
+            h3 { font-size: 1.7rem; }
+            .card h4 { font-size: clamp(1.2rem,5vw,1.55rem); }
+            :is(.credit-current, .credit-next) .card-body { align-content: space-between; }
+        }
+        .credit-commands:not([hidden]) {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0,1fr));
+            gap: .3rem;
+            padding: .3rem;
+            background: var(--ob-inset);
+            border-radius: 1rem;
+            border: 1px solid var(--ob-stroke);
+            nav { display: contents; }
+            a, button { padding: .6rem .2rem; font-size: .81rem; gap: .3rem; }
+        }
+        #credits-list-anchor {
+            .card-body { padding: .9rem; }
+            .card-body > div > span:first-child { display: none; }
+            [data-credit-status], [data-credit-creditor] { flex: 1 1 40%; min-height: 44px; }
+            #credits-filter-status { margin: .35rem 0 !important; width: 100%; }
+        }
+        #carga-manual-creditos {
+            .table { display: block; min-width: 0 !important; }
+            thead { display: none; }
+            tbody { display: block; }
+            tr {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0,1fr));
+                gap: .6rem;
+                align-items: center;
+                padding: 1rem 0;
+                border-bottom: 1px solid var(--ob-stroke);
+            }
+            tr td { display: block; padding: 0; min-width: 0; border: 0; }
+            td:first-child::before { content: "Cuota "; }
+            td:nth-child(2)::before { content: "Fecha límite"; }
+            td:nth-child(3)::before { content: "Monto"; }
+            td:nth-child(4) { grid-column: 1/-1; }
+            td:last-child { grid-column: 2; grid-row: 1; }
+        }
+        :is(#nuevo-credito, #carga-manual-creditos, #por-acreedor, [data-pay-select-form]) {
+            .form-control, .form-select { font-size: 1rem; min-height: 44px; }
+            .btn { min-height: 44px; }
+        }
+        [data-pay-select-form] {
+            .modal-footer { justify-content: space-between; }
+            .modal-footer > div { width: 100%; }
+            [data-pay-select-target] { padding-inline: .6rem; }
+            [data-pay-select-auto] { font-size: .81rem; padding-inline: .65rem; }
+        }
+    }
+}

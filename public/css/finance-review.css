@@ -1,0 +1,214 @@
+/* Revisión mensual y Pendientes. Los formularios y el detalle conservan su comportamiento de Bootstrap. */
+html[data-finance-appearance="orbita"] .finance-review {
+    container: review / inline-size;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+
+    .review-classic { display: none; }
+    .review-extra { display: inline-flex !important; }
+    .review-heading { margin-inline: 0; row-gap: .75rem; }
+    .review-heading > div { padding-inline: 0; }
+    .review-heading h1 {
+        color: var(--ob-ink);
+        font-size: clamp(1.9rem, 3vw, 2.55rem);
+        font-weight: 520 !important;
+        line-height: 1.12;
+        letter-spacing: -.046em;
+    }
+    .review-heading .text-muted { margin-top: .42rem; }
+    .review-heading input { min-width: 0; width: 12rem; }
+    .review-heading button { white-space: nowrap; }
+    :is(.review-index, .review-group) { scroll-margin-block: 6rem; }
+    :is(.review-index, .review-group):target { outline: 2px solid var(--ob-focus); outline-offset: 2px; }
+    .review-totals {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0,1fr));
+        gap: .9rem;
+        margin: 0;
+        > div { width: auto; padding: 0; margin: 0; }
+        .card-body { padding: 1.35rem; }
+        p { font-weight: 530; }
+        .card h4 {
+            font-size: clamp(1.45rem, 2vw, 1.95rem);
+            font-weight: 550;
+            letter-spacing: -.044em;
+            color: var(--ob-ink) !important;
+            margin-top: .55rem;
+        }
+    }
+    .review-links {
+        display: grid !important;
+        grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+        align-items: stretch !important;
+        > .badge {
+            display: flex;
+            align-items: center;
+            gap: .75rem;
+            padding: .85rem 1rem;
+            border-radius: 1rem;
+            line-height: 1.33;
+            white-space: normal;
+            text-align: start;
+            font-weight: 540;
+        }
+        a.badge {
+            background: var(--ob-soft);
+            color: var(--ob-ink);
+            border: 1px solid var(--ob-stroke);
+            &:hover { background: var(--ob-inset); text-decoration: underline !important; }
+            svg { width: 1.18rem; height: 1.18rem; flex-shrink: 0; }
+            span:last-child {
+                margin-left: auto;
+                background: var(--ob-paper);
+                padding: .35rem .6rem;
+                border-radius: 1rem;
+            }
+        }
+        .review-count {
+            color: white;
+            font-size: .93rem !important;
+            span:last-child { font-size: 1.75rem; letter-spacing: -.04em; margin-left: auto; }
+        }
+    }
+    .review-totals > div:first-child .card, .review-links .review-count {
+        isolation: isolate;
+        position: relative;
+        background: var(--ob-panel);
+        border-color: #292b30;
+        overflow: hidden;
+        p { color: #e1e3e6 !important; }
+        h4 { color: white !important; }
+        :is(p, .review-extra)::before {
+            content: "";
+            display: inline-block;
+            background: var(--ob-accent);
+            width: .58rem;
+            height: .58rem;
+            border-radius: 50%;
+            margin: .28rem .55rem .07rem 0;
+        }
+        &::after {
+            content: "";
+            position: absolute;
+            inset: -4rem -4rem auto auto;
+            z-index: -1;
+            width: 10rem;
+            height: 10rem;
+            border: 1px solid #ffffff30;
+            border-radius: 50%;
+            box-shadow: 0 0 0 14px #ffffff08, 0 0 0 32px #ffffff06;
+        }
+    }
+
+    .card-header { padding: 1.25rem; gap: .65rem; }
+    .card-title { font-size: 1.18rem; font-weight: 570; letter-spacing: -.025em; flex: 1; }
+    .card-header a { justify-content: center; align-items: center; min-width: 44px; min-height: 44px; }
+    .review-group .badge {
+        white-space: normal;
+        border-radius: .65rem;
+        padding: .38rem .55rem;
+        font-size: .77rem;
+        font-weight: 550;
+        line-height: 1.32;
+        color: var(--ob-ink) !important;
+        background: var(--ob-inset) !important;
+    }
+    .review-group .badge-soft-success { background: color-mix(in srgb, var(--ob-accent) 26%, var(--ob-paper)) !important; }
+    .review-note { background: var(--ob-soft); color: var(--ob-muted); border: 1px solid var(--ob-stroke); }
+    .review-empty svg { color: var(--ob-ink) !important; }
+    .review-table {
+        min-width: 0 !important;
+        width: 100%;
+        :is(th,td) { padding: .95rem .6rem; vertical-align: middle; }
+        :is(th,td):first-child { padding-left: 1.25rem; }
+        :is(th,td):last-child { padding-right: 1.25rem; }
+        td[data-review-label] { min-width: 0 !important; white-space: normal !important; }
+        td:is([data-review-label="Descripción"], [data-review-label="Monto"], [data-review-label="Sugerencia"]) { font-weight: 580; }
+        td[data-review-label="Fecha"] { min-width: 7rem !important; }
+        td[data-review-label="Tipo"] .badge { margin-top: .35rem; }
+        td[data-review-label="Acciones"] .btn { white-space: nowrap; }
+        .btn-sm { min-height: 36px; padding-inline: .9rem; }
+    }
+    .review-actions { align-items: center; }
+    .review-actions a { align-items: center; }
+    :is(.review-toggle, .review-edit) {
+        display: inline-flex;
+        align-items: center;
+        gap: .33rem;
+        color: var(--ob-ink);
+        font-weight: 560;
+        white-space: nowrap;
+        text-underline-offset: .22em;
+        &:hover { text-decoration: underline !important; }
+    }
+    .review-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+    .review-detail .table { min-width: 0 !important; }
+    .review-detail .table :is(td, th) { padding: .7rem .33rem; }
+
+    @container review (max-width: 1040px) {
+        .review-table {
+            display: block;
+            .table, tbody { display: block; }
+            thead { display: none; }
+            tr:not(.review-detail) {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0,1fr));
+                gap: .8rem;
+                padding: 1.15rem;
+                border-bottom: 1px solid var(--ob-stroke);
+            }
+            tr.review-detail { display: block; }
+            tr.review-detail > td { display: block; }
+            tr td[data-review-label], tr td[colspan] {
+                display: block;
+                min-width: 0 !important;
+                border: 0;
+                padding: 0;
+                text-align: start !important;
+            }
+            td[colspan] { grid-column: 1 / -1; }
+            td[data-review-label]::before {
+                content: attr(data-review-label);
+                display: block;
+                color: var(--ob-muted);
+                font-size: .76rem;
+                font-weight: 500;
+                margin-bottom: .2rem;
+            }
+            td[data-review-label="Descripción"], .review-case td[data-review-label="Tipo"]:has(.badge) {
+                grid-column: 1 / -1;
+                order: -1;
+                font-size: 1.1rem;
+                letter-spacing: -.02em;
+            }
+            td[data-review-label="Tipo"]:has(.badge) { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+            td[data-review-label="Tipo"] .badge { margin-top: 0; }
+            td:is([data-review-label="Descripción"], [data-review-label="Acciones"], [data-review-label="Tipo"]:has(.badge))::before { display: none; }
+            td[data-review-label="Acciones"] { grid-column: 1 / -1; }
+            .review-detail .table tr { padding-inline: 0; }
+        }
+    }
+    @container review (max-width: 660px) {
+        .review-heading > div { width: 100%; margin-top: 0 !important; }
+        .review-heading form { justify-content: start !important; }
+        .review-heading input { width: 100%; padding-inline: .6rem; }
+        .review-heading button { padding-inline: .8rem; }
+        .review-totals { grid-template-columns: repeat(2, minmax(0,1fr)); gap: .65rem; }
+        .review-totals > div:first-child { grid-column: 1 / -1; }
+        .review-totals .card-body, .review-index .card-body { padding: .9rem; }
+        .review-totals p { font-size: .82rem; }
+        .review-table tr:not(.review-detail) { grid-template-columns: repeat(2, minmax(0,1fr)); }
+        .review-table td[data-review-label="Motivo"] { grid-column: 1 / -1; }
+        .review-table .btn, .review-group .btn { min-height: 44px; white-space: normal !important; }
+        .review-actions { flex-wrap: wrap; }
+        .card-header { padding: 1rem; }
+        .card-title { font-size: 1.05rem; }
+        .review-group .card-header:has(form) { flex-direction: column; align-items: start !important; }
+    }
+    @container review (max-width: 360px) {
+        .review-links svg { display: none !important; }
+        .review-heading form { flex-wrap: wrap; }
+        .review-heading input, .review-heading button { width: 100%; max-width: 100% !important; }
+        .review-table .review-case td:is([data-review-label="Tipo"], [data-review-label="Estado"]) { grid-column: 1 / -1; }
+    }
+}

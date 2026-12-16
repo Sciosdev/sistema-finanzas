@@ -154,10 +154,10 @@ class FinanceSecurityController extends Controller
                 'mode' => $data['mode'],
             ]);
 
-            return back()->with('error', $result['message'] ?? 'No se pudo crear el backup externo.');
+            return back()->with('security_section', 'backups')->with('error', $result['message'] ?? 'No se pudo crear el backup externo.');
         }
 
-        return back()->with('success', ($result['message'] ?? 'Backup externo creado.').' Archivo: '.$result['name']);
+        return back()->with('security_section', 'backups')->with('success', ($result['message'] ?? 'Backup externo creado.').' Archivo: '.$result['name']);
     }
 
     public function downloadBackup(Request $request, string $type, string $filename)
@@ -196,10 +196,11 @@ class FinanceSecurityController extends Controller
                 'backup_type' => $action,
             ]);
 
-            return back()->with('error', $result['message'] ?? 'No se pudo crear el backup.');
+            return back()->with('security_section', 'backups')->with('error', $result['message'] ?? 'No se pudo crear el backup.');
         }
 
         return back()
+            ->with('security_section', 'backups')
             ->with('success', ($result['message'] ?? 'Backup creado.').' Archivo: '.$result['name'])
             ->with('backup_download', [
                 'type' => $result['type'],

@@ -19,15 +19,22 @@ class ExpectedIncomePaymentService
 
         return DB::transaction(function () use ($income, $movement, $amount, $notes) {
             $income = ExpectedIncome::whereKey($income->id)->lockForUpdate()->firstOrFail();
+            $movement = Movement::where('user_id', $income->user_id)->where('movement_type', 'income')
+                ->whereKey($movement->id)->lockForUpdate()->firstOrFail();
+            $applied = ExpectedIncomePayment::where('movement_id', $movement->id)->get(['expected_income_id', 'amount_applied']);
+            if ($applied->contains('expected_income_id', $income->id)) {
+                throw new RuntimeException('Ese movimiento ya está ligado como abono de este ingreso esperado.');
+            }
+            $available = round((float) $movement->amount - $applied->sum('amount_applied'), 2);
             $remaining = $this->remainingAmount($income);
-            $amountApplied = round((float) ($amount ?? min((float) $movement->amount, $remaining)), 2);
+            $amountApplied = round((float) ($amount ?? min($available, $remaining)), 2);
 
             if ($amountApplied <= 0) {
                 throw new RuntimeException('El monto del abono debe ser mayor a cero.');
             }
 
-            if ($amountApplied - (float) $movement->amount > 0.01) {
-                throw new RuntimeException('El abono no puede ser mayor al movimiento seleccionado.');
+            if ($amountApplied > $available) {
+                throw new RuntimeException('El abono supera el importe disponible del movimiento seleccionado.');
             }
 
             $payment = ExpectedIncomePayment::create([
@@ -56,6 +63,9 @@ class ExpectedIncomePaymentService
             }
 
             $remaining = $this->remainingAmount($income);
+            if ($remaining <= 0) {
+                throw new RuntimeException('Este ingreso esperado ya está cubierto.');
+            }
             $descriptionPrefix = $amount + 0.01 >= $remaining
                 ? 'Ingreso esperado: '
                 : 'Abono ingreso esperado: ';
@@ -84,6 +94,9 @@ class ExpectedIncomePaymentService
         return DB::transaction(function () use ($income, $paidOn, $amount, $notes) {
             $income = ExpectedIncome::whereKey($income->id)->lockForUpdate()->firstOrFail();
             $amount = round($amount, 2);
+            if ($this->remainingAmount($income) <= 0) {
+                throw new RuntimeException('Este ingreso esperado ya está cubierto.');
+            }
 
             if ($amount <= 0) {
                 throw new RuntimeException('El monto del abono debe ser mayor a cero.');

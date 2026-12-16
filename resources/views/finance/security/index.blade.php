@@ -92,69 +92,112 @@
         return match ($type) {
             'database' => ['label' => 'BD', 'class' => 'badge-soft-primary'],
             'full' => ['label' => 'Completo', 'class' => 'badge-soft-success'],
-            'migration' => ['label' => 'Migracion', 'class' => 'badge-soft-warning'],
+            'migration' => ['label' => 'Migración', 'class' => 'badge-soft-warning'],
             default => ['label' => $type, 'class' => 'badge-soft-secondary'],
         };
+    };
+    $backupRows = collect($backups['database'] ?? [])
+        ->merge($backups['full'] ?? [])
+        ->merge($backups['migration'] ?? [])
+        ->sortByDesc('created_at');
+    $pendingCount = (int) ($maintenance['pending_count'] ?? 0);
+    $section = session('security_section');
+    $restoreResult = $section === 'restore' && ! empty($maintenanceResult);
+    $initialSection = match (true) {
+        $section === 'restore', $errors->hasAny(['confirm_phrase', 'package', 'backup']) => 'restore',
+        $section === 'maintenance', ! empty($deploymentResult), ! empty($maintenanceResult),
+            $errors->hasAny(['build', 'confirm_build', 'confirm_deploy', 'confirm_backup', 'confirm_clear']) => 'maintenance',
+        $section === 'backups', $errors->hasAny(['mode', 'include_env']) => 'backups',
+        default => 'overview',
     };
 @endphp
 
 @include('finance.partials.flash')
 
-<div class="row align-items-center mb-3">
-    <div class="col-md-6">
-        <h4 class="mb-0 fw-semibold">Seguridad</h4>
-    </div>
-    <div class="col-md-6">
-        <div class="d-flex justify-content-md-end gap-2">
-            <form method="POST" action="{{ route('finance.security.backups.migration') }}">
-                @csrf
-                <button type="submit" class="btn btn-outline-warning">
-                    <i data-lucide="package-open" class="me-1"></i>Paquete migracion
-                </button>
-            </form>
-            <form method="POST" action="{{ route('finance.security.backups.database') }}">
-                @csrf
-                <button type="submit" class="btn btn-outline-primary">
-                    <i data-lucide="database-backup" class="me-1"></i>Backup solo BD
-                </button>
-            </form>
-            <form method="POST" action="{{ route('finance.security.backups.full') }}" class="d-flex align-items-center gap-2">
-                @csrf
-                <button type="submit" class="btn btn-outline-success">
-                    <i data-lucide="archive" class="me-1"></i>Backup completo
-                </button>
-                <div class="form-check mb-0">
-                    <input class="form-check-input" type="checkbox" value="1" name="include_env" id="security-include-env">
-                    <label class="form-check-label" for="security-include-env">Incluir .env</label>
-                </div>
-            </form>
+<div class="finance-admin finance-security" data-security-default="security-{{ $initialSection }}">
+<header class="admin-heading mb-3">
+    <h1 class="h4 mb-0 fw-semibold">Seguridad</h1>
+    <span class="admin-role" hidden><i data-lucide="shield-check" aria-hidden="true"></i>Solo propietario</span>
+    <p class="security-extra text-muted mb-0" hidden>Consulta la actividad del sistema y administra los respaldos de Finanzas.</p>
+</header>
+<nav id="security-nav" class="security-nav" aria-label="Secciones de Seguridad" hidden>
+    <a href="#security-overview">
+        <i data-lucide="files" aria-hidden="true"></i>
+        <strong>Consulta</strong>
+        <span>Archivos, papelera y fallas</span>
+    </a>
+    <a href="#security-backups">
+        <i data-lucide="database-backup" aria-hidden="true"></i>
+        <strong>Respaldos</strong>
+        <span>Crear o copiar</span>
+    </a>
+    <a href="#security-maintenance">
+        <i data-lucide="wrench" aria-hidden="true"></i>
+        <strong>Mantenimiento</strong>
+        <span>{{ $pendingCount ? trans_choice(':count migración pendiente|:count migraciones pendientes', $pendingCount) : 'Sin migraciones pendientes' }}</span>
+    </a>
+    <a href="#security-restore">
+        <i data-lucide="alert-triangle" aria-hidden="true"></i>
+        <strong>Restauración</strong>
+        <span>Reemplaza toda la base</span>
+    </a>
+</nav>
+
+<section id="security-backups" class="security-section" aria-label="Crear y copiar respaldos" tabindex="-1">
+<div class="security-create d-flex flex-wrap align-items-center gap-2 mb-3">
+    <form method="POST" action="{{ route('finance.security.backups.migration') }}">
+        @csrf
+        <h2 class="security-extra h5" hidden>Migración</h2>
+        <p class="security-extra text-muted" hidden>Prepara el SQL para importar los datos en otro equipo.</p>
+        <button type="submit" data-ob-action="secondary" class="btn btn-outline-warning">
+            <i data-lucide="package-open" class="me-1"></i>Paquete de migración
+        </button>
+    </form>
+    <form method="POST" action="{{ route('finance.security.backups.database') }}">
+        @csrf
+        <h2 class="security-extra h5" hidden>Base de datos</h2>
+        <p class="security-extra text-muted" hidden>Guarda los datos de Finanzas en un archivo ZIP.</p>
+        <button type="submit" data-ob-action="primary" class="btn btn-outline-primary">
+            <i data-lucide="database-backup" class="me-1"></i>Respaldar base de datos
+        </button>
+    </form>
+    <form method="POST" action="{{ route('finance.security.backups.full') }}" class="d-flex flex-wrap align-items-center gap-2">
+        @csrf
+        <h2 class="security-extra h5" hidden>Aplicación y datos</h2>
+        <p class="security-extra text-muted" hidden>Incluye la base de datos y los archivos de la aplicación.</p>
+        <button type="submit" data-ob-action="secondary" class="btn btn-outline-success">
+            <i data-lucide="archive" class="me-1"></i>Respaldo completo
+        </button>
+        <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" value="1" name="include_env" id="security-include-env">
+            <label class="form-check-label" for="security-include-env">Incluir .env</label>
         </div>
-    </div>
-</div>
+    </form>
+        </div>
 
 <div class="alert alert-warning">
     <strong>.env contiene credenciales.</strong> Inclúyelo solo si necesitas restaurar el sistema completo.
 </div>
 
 <div class="alert alert-info">
-    <strong>Paquete migracion:</strong> genera un zip con SQL importable en Laragon/HeidiSQL, sin .env ni credenciales.
+    El <strong>paquete de migración</strong> contiene SQL para Laragon o HeidiSQL y excluye el archivo .env.
 </div>
 
 <div class="card">
     <div class="card-header">
-        <h4 class="card-title mb-0">Backup externo</h4>
+        <h2 class="h4 card-title mb-0">Respaldo externo</h2>
     </div>
     <div class="card-body">
-        <form method="POST" action="{{ route('finance.security.backups.external') }}" class="row g-3 align-items-end">
+        <form method="POST" action="{{ route('finance.security.backups.external') }}" class="row g-3 align-items-end security-external" onsubmit="return confirm('Se copiará el respaldo a la ruta externa configurada. Revisa que el destino sea privado. ¿Continuar?');">
             @csrf
             <div class="col-xl-4 col-md-6">
-                <label class="form-label">Ruta configurada</label>
-                <input type="text" class="form-control" value="{{ $externalBackupPath ?: 'No configurada: FINANCE_EXTERNAL_BACKUP_PATH' }}" readonly>
-                <div class="form-text">Debe existir y tener permisos de escritura. Ejemplo: FINANCE_EXTERNAL_BACKUP_PATH="C:/Users/axelg/OneDrive/BackupsFinanzas"</div>
+                <label for="security-external-path" class="form-label">Ruta configurada</label>
+                <input type="text" id="security-external-path" class="form-control" value="{{ $externalBackupPath ?: 'No configurada: FINANCE_EXTERNAL_BACKUP_PATH' }}" readonly>
+                <div class="form-text">La carpeta debe existir y permitir la escritura.</div>
             </div>
             <div class="col-xl-3 col-md-6">
-                <label class="form-label">Acción</label>
-                <select name="mode" class="form-select">
+                <label for="security-external-mode" class="form-label">Acción</label>
+                <select name="mode" id="security-external-mode" class="form-select">
                     <option value="copy_latest">Copiar último backup local</option>
                     <option value="database">Generar BD y copiar</option>
                     <option value="full">Generar completo y copiar</option>
@@ -165,20 +208,36 @@
                     <input class="form-check-input" type="checkbox" value="1" name="include_env" id="external-include-env">
                     <label class="form-check-label" for="external-include-env">Incluir .env si es backup completo</label>
                 </div>
-                <div class="form-text">Úsalo solo si necesitas restauración completa.</div>
+                <div class="form-text">Si copias el último respaldo, se conserva su contenido original.</div>
             </div>
             <div class="col-xl-2 col-md-6 d-grid">
-                <button type="submit" class="btn btn-outline-success">
-                    <i data-lucide="hard-drive-upload" class="me-1"></i>Backup externo
+                <button type="submit" data-ob-action="primary" class="btn btn-outline-success">
+                    <i data-lucide="hard-drive-upload" class="me-1"></i>Copiar respaldo
                 </button>
             </div>
         </form>
     </div>
 </div>
+<a class="security-extra security-top" href="#security-nav" hidden>Volver a las secciones <i data-lucide="arrow-up" aria-hidden="true"></i></a>
+</section>
 
+<section id="security-maintenance" class="security-section" aria-label="Mantenimiento del sistema" tabindex="-1">
+<nav class="security-extra security-links" aria-label="Acciones de mantenimiento" hidden>
+    <a href="#security-deploy">Despliegue</a>
+    <a href="#security-advisor">Asesor financiero</a>
+    <a href="#security-commands">Migraciones y caché</a>
+    <a href="#security-build">Archivos de interfaz</a>
+</nav>
+@if (! empty($maintenanceResult) && ! $restoreResult)
+    <h6 class="mb-2">Último resultado de mantenimiento</h6>
+    <div class="alert {{ ($maintenanceResult['ok'] ?? false) ? 'alert-success' : 'alert-danger' }}">
+        <div class="fw-semibold mb-1">Comando: <code>{{ $maintenanceResult['action'] ?? '-' }}</code> — {{ ($maintenanceResult['ok'] ?? false) ? 'OK' : 'Falló' }}</div>
+        <pre class="mb-0 small" style="white-space: pre-wrap;">{{ $maintenanceResult['output'] ?? '' }}</pre>
+    </div>
+@endif
 <div class="card border-warning border-opacity-50">
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <h4 class="card-title mb-0"><i data-lucide="wrench" class="me-1"></i>Mantenimiento</h4>
+        <h2 class="h4 card-title mb-0"><i data-lucide="wrench" class="me-1"></i>Mantenimiento</h2>
         <div class="d-flex flex-wrap gap-2">
             <span class="badge badge-soft-secondary">APP_ENV: {{ $maintenance['app_env'] ?? '-' }}</span>
             <span class="badge badge-soft-secondary">DB: {{ $maintenance['db_connection'] ?? '-' }}</span>
@@ -196,7 +255,7 @@
         </div>
     </div>
     <div class="card-body">
-        <div class="border border-primary border-opacity-50 rounded p-3 mb-4">
+        <div id="security-deploy" tabindex="-1" class="border border-primary border-opacity-50 rounded p-3 mb-4">
             <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
                 <div>
                     <h5 class="mb-1">
@@ -256,8 +315,8 @@
                     <div class="alert alert-danger">{{ $deployment['error'] }}</div>
                 @endif
 
-                <form method="POST" action="{{ route('finance.maintenance.deploy') }}"
-                      onsubmit="return confirm('Se creará un backup y se actualizará producción desde origin/{{ $deployment['branch'] }}. ¿Continuar?');">
+                <form method="POST" data-branch="{{ $deployment['branch'] }}" action="{{ route('finance.maintenance.deploy') }}"
+                      onsubmit="return confirm('Se creará un backup y se actualizará producción desde origin/' + this.dataset.branch + '. ¿Continuar?');">
                     @csrf
                     <div class="form-check mb-3">
                         <input class="form-check-input" type="checkbox" value="1" name="confirm_deploy" id="confirm_deploy" required>
@@ -306,10 +365,10 @@
         </div>
 
         <div class="alert alert-info">
-            <strong>Backup automático antes de migrar.</strong> Al ejecutar migraciones, el sistema crea primero un <em>Paquete de migración</em> (zip) de respaldo; si ese backup falla, <strong>no</strong> migra. Aun así, te recomendamos tener también un backup descargado a tu equipo.
+            <strong>Backup automático antes de migrar.</strong> Al ejecutar migraciones, el sistema crea primero un <em>Paquete de migración</em> en ZIP. Si el respaldo falla, <strong>se detiene la migración</strong>. Guarda también una copia en tu equipo.
         </div>
 
-        <div class="border border-info border-opacity-50 rounded p-3 mb-4">
+        <div id="security-advisor" tabindex="-1" class="border border-info border-opacity-50 rounded p-3 mb-4">
             <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
                 <div>
                     <h5 class="mb-1">
@@ -353,6 +412,7 @@
             @endif
         </div>
 
+        <div id="security-commands" tabindex="-1">
         @if (($maintenance['pending_count'] ?? 0) > 0)
             <div class="alert alert-warning">
                 <strong>Hay {{ $maintenance['pending_count'] }} migración(es) pendiente(s).</strong> Revísalas y ejecútalas con el botón de abajo (se crea un backup automático antes).
@@ -376,17 +436,9 @@
         @endif
 
         <h6 class="mb-2">Estado de migraciones (migrate:status)</h6>
-        <pre class="bg-body-tertiary p-3 rounded small mb-3" style="max-height: 260px; overflow:auto;">{{ $maintenance['status_output'] ?? 'Sin información.' }}</pre>
+        <pre tabindex="0" aria-label="Estado de migraciones" class="bg-body-tertiary p-3 rounded small mb-3" style="max-height: 260px; overflow:auto;">{{ $maintenance['status_output'] ?? 'Sin información.' }}</pre>
 
-        @if (! empty($maintenanceResult))
-            <h6 class="mb-2">Último resultado de mantenimiento</h6>
-            <div class="alert {{ ($maintenanceResult['ok'] ?? false) ? 'alert-success' : 'alert-danger' }}">
-                <div class="fw-semibold mb-1">Comando: <code>{{ $maintenanceResult['action'] ?? '-' }}</code> — {{ ($maintenanceResult['ok'] ?? false) ? 'OK' : 'Falló' }}</div>
-                <pre class="mb-0 small" style="white-space: pre-wrap;">{{ $maintenanceResult['output'] ?? '' }}</pre>
-            </div>
-        @endif
-
-        <div class="row g-3">
+        <div class="row g-3 security-commands">
             <div class="col-lg-6">
                 <form method="POST" action="{{ route('finance.maintenance.run-migrations') }}" class="border rounded p-3 h-100"
                       onsubmit="return confirm('Se creará un backup automático y luego se ejecutarán las migraciones pendientes. ¿Continuar?');">
@@ -399,7 +451,7 @@
                             Confirmo: crear backup automático y ejecutar las migraciones pendientes
                         </label>
                     </div>
-                    <button type="submit" class="btn btn-warning">
+                    <button type="submit" data-ob-action="primary" class="btn btn-warning">
                         <i data-lucide="database" class="me-1"></i>Ejecutar migraciones
                     </button>
                 </form>
@@ -430,18 +482,19 @@
                         Equivale a <code>php artisan optimize</code> (cachea config, rutas y vistas). En hosting compartido acelera cada pantalla.
                         <strong>Vuelve a ejecutarlo después de cada <code>git pull</code> o cambio en <code>.env</code></strong> (si no, no verás los cambios).
                     </p>
-                    <button type="submit" class="btn btn-outline-success">
+                    <button type="submit" data-ob-action="secondary" class="btn btn-outline-success">
                         <i data-lucide="rocket" class="me-1"></i>Optimizar
                     </button>
                 </form>
             </div>
         </div>
+        </div>
     </div>
 </div>
 
-<div class="card border-info border-opacity-50">
+<div id="security-build" tabindex="-1" class="card border-info border-opacity-50">
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <h4 class="card-title mb-0"><i data-lucide="upload-cloud" class="me-1"></i>Actualizar assets / public build</h4>
+        <h2 class="h4 card-title mb-0"><i data-lucide="upload-cloud" class="me-1"></i>Actualizar assets / public build</h2>
         <div class="d-flex flex-wrap gap-2">
             <span class="badge {{ ($buildDeploy['zip_supported'] ?? false) ? 'badge-soft-success' : 'badge-soft-danger' }}">
                 ZipArchive: {{ ($buildDeploy['zip_supported'] ?? false) ? 'disponible' : 'no disponible' }}
@@ -475,8 +528,8 @@
             <h6 class="mb-2">Subir y montar build</h6>
             <div class="row g-2 align-items-end">
                 <div class="col-lg-6">
-                    <label class="form-label">Archivo build.zip (generado con npm run build)</label>
-                    <input type="file" name="build" accept=".zip" class="form-control" required @disabled(! ($buildDeploy['zip_supported'] ?? false))>
+                    <label for="security-build-zip" class="form-label">Archivo build.zip (generado con npm run build)</label>
+                    <input type="file" name="build" accept=".zip" id="security-build-zip" class="form-control" required @disabled(! ($buildDeploy['zip_supported'] ?? false))>
                     <div class="form-text">Acepta el ZIP con <code>manifest.json</code> en la raíz o dentro de <code>build/</code>.</div>
                 </div>
                 <div class="col-lg-6">
@@ -486,7 +539,7 @@
                             Confirmo que este ZIP viene de <code>npm run build</code> local y contiene <code>manifest.json</code>
                         </label>
                     </div>
-                    <button type="submit" class="btn btn-info" @disabled(! ($buildDeploy['zip_supported'] ?? false))>
+                    <button type="submit" data-ob-action="primary" class="btn btn-info" @disabled(! ($buildDeploy['zip_supported'] ?? false))>
                         <i data-lucide="upload" class="me-1"></i>Subir y montar build
                     </button>
                 </div>
@@ -511,9 +564,9 @@
                     <form method="POST" action="{{ route('finance.build.rollback') }}" class="row g-2 align-items-end"
                           onsubmit="return confirm('Se restaurará el build seleccionado como public/build. ¿Continuar?');">
                         @csrf
-                        <div class="col-8">
-                            <label class="form-label">Restaurar build anterior</label>
-                            <select name="backup" class="form-select">
+                        <div class="col-12 col-md-8">
+                            <label for="security-build-backup" class="form-label">Restaurar build anterior</label>
+                            <select name="backup" id="security-build-backup" class="form-select">
                                 @foreach ($buildDeploy['backups'] as $index => $backup)
                                     <option value="{{ $backup['name'] }}">
                                         {{ $backup['name'] }} — {{ $bytes($backup['size'] ?? 0) }}{{ $index === 0 ? ' (más reciente)' : '' }}
@@ -521,8 +574,8 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-4 d-grid">
-                            <button type="submit" class="btn btn-outline-warning">
+                        <div class="col-12 col-md-4 d-grid">
+                            <button type="submit" data-ob-action="secondary" class="btn btn-outline-warning">
                                 <i data-lucide="history" class="me-1"></i>Rollback
                             </button>
                         </div>
@@ -532,7 +585,7 @@
                     <form method="POST" action="{{ route('finance.build.cleanup') }}"
                           onsubmit="return confirm('Se borrarán los respaldos antiguos dejando solo el más reciente. ¿Continuar?');">
                         @csrf
-                        <label class="form-label">Limpieza</label>
+                        <div class="form-label">Limpieza</div>
                         <button type="submit" class="btn btn-outline-secondary">
                             <i data-lucide="trash-2" class="me-1"></i>Limpiar respaldos antiguos de build
                         </button>
@@ -542,22 +595,33 @@
         @endif
     </div>
 </div>
+<a class="security-extra security-top" href="#security-nav" hidden>Volver a las secciones <i data-lucide="arrow-up" aria-hidden="true"></i></a>
+</section>
 
+<section id="security-restore" class="security-section" aria-label="Restaurar la base de datos completa" tabindex="-1">
+@if ($restoreResult)
+    <div id="security-restore-result" class="alert {{ ($maintenanceResult['ok'] ?? false) ? 'alert-success' : 'alert-danger' }}" role="status">
+        <strong>{{ ($maintenanceResult['ok'] ?? false) ? 'Restauración completada' : 'Falló la restauración' }}</strong>
+        <div class="small mb-1">{{ $maintenanceResult['action'] }}</div>
+        <pre class="mb-0 small" style="white-space: pre-wrap;">{{ $maintenanceResult['output'] ?? '' }}</pre>
+    </div>
+@endif
 <div class="card border-danger">
     <div class="card-header">
-        <h4 class="card-title mb-0 text-danger"><i data-lucide="alert-triangle" class="me-1"></i>Restaurar (reemplaza TODA la base)</h4>
+        <h2 class="h4 card-title mb-0 text-danger"><i data-lucide="alert-triangle" class="me-1"></i>Restaurar (reemplaza TODA la base)</h2>
     </div>
     <div class="card-body">
-        <div class="alert alert-danger">
-            <strong>Cuidado: esto borra todos tus datos actuales</strong> y los reemplaza por los del paquete. Es irreversible. El sistema crea un <em>backup automático antes</em> (red de seguridad), pero tu base quedará exactamente como estaba en ese respaldo. Para confirmar, escribe <code>RESTAURAR</code>.
+        <div id="security-restore-warning" class="alert alert-danger">
+            <strong>Se sustituirán los datos actuales de todos los usuarios.</strong> Se crea un respaldo automático antes de restaurar. Si ese respaldo falla, la operación se detiene. Escribe <code>RESTAURAR</code> solo si verificaste el archivo y quieres reemplazar toda la base.
         </div>
 
-        <form method="POST" action="{{ route('finance.security.restore.backup') }}" class="row g-2 align-items-end mb-3"
-              onsubmit="return confirm('Esto BORRA tus datos actuales y los reemplaza por el respaldo elegido. ¿Continuar?');">
+        <a class="security-extra security-trash-link" href="#security-trash" hidden>Para recuperar un solo registro, abre la papelera.</a>
+        <form id="security-restore-saved" aria-describedby="security-restore-warning" method="POST" action="{{ route('finance.security.restore.backup') }}" class="row g-2 align-items-end mb-3"
+              onsubmit="return confirm('Esto BORRA tus datos actuales y los reemplaza por el respaldo elegido. ¿Continuar?\n\n' + this.elements.backup.selectedOptions[0].text.trim());">
             @csrf
             <div class="col-lg-5">
-                <label class="form-label">Restaurar un respaldo guardado</label>
-                <select name="backup" class="form-select" required>
+                <label for="security-backup" class="form-label">Restaurar un respaldo guardado</label>
+                <select name="backup" id="security-backup" class="form-select" required>
                     <option value="">Selecciona un respaldo…</option>
                     @foreach (($backups['migration'] ?? []) as $item)
                         <option value="migration::{{ $item['name'] }}">Migración — {{ $item['name'] }}</option>
@@ -566,83 +630,100 @@
                         <option value="database::{{ $item['name'] }}">BD — {{ $item['name'] }}</option>
                     @endforeach
                 </select>
+                <output class="security-extra form-text" for="security-backup" hidden></output>
             </div>
             <div class="col-lg-4">
-                <label class="form-label">Escribe RESTAURAR</label>
-                <input type="text" name="confirm_phrase" class="form-control" placeholder="RESTAURAR" autocomplete="off" required>
+                <label for="security-saved-phrase" class="form-label">Escribe RESTAURAR</label>
+                <input type="text" name="confirm_phrase" id="security-saved-phrase" class="form-control" placeholder="RESTAURAR" autocomplete="off" required>
             </div>
             <div class="col-lg-3 d-grid">
                 <button type="submit" class="btn btn-danger">
                     <i data-lucide="history" class="me-1"></i>Restaurar guardado
                 </button>
+                <button type="reset" class="btn btn-outline-secondary security-extra" hidden>Cancelar</button>
             </div>
         </form>
 
         <hr>
 
-        <form method="POST" action="{{ route('finance.security.restore.upload') }}" enctype="multipart/form-data" class="row g-2 align-items-end"
-              onsubmit="return confirm('Esto BORRA tus datos actuales y los reemplaza por el archivo subido. ¿Continuar?');">
+        <form id="security-restore-upload" aria-describedby="security-restore-warning" method="POST" action="{{ route('finance.security.restore.upload') }}" enctype="multipart/form-data" class="row g-2 align-items-end"
+              onsubmit="return confirm('Esto BORRA tus datos actuales y los reemplaza por el archivo subido. ¿Continuar?\n\n' + this.elements.package.files[0].name);">
             @csrf
             <div class="col-lg-5">
-                <label class="form-label">Restaurar desde archivo (.zip de respaldo)</label>
-                <input type="file" name="package" accept=".zip" class="form-control" required>
+                <label for="security-package" class="form-label">Restaurar desde archivo (.zip de respaldo)</label>
+                <input type="file" name="package" accept=".zip" id="security-package" class="form-control" required>
+                <div class="form-text">Archivo ZIP de hasta 50 MB.</div>
             </div>
             <div class="col-lg-4">
-                <label class="form-label">Escribe RESTAURAR</label>
-                <input type="text" name="confirm_phrase" class="form-control" placeholder="RESTAURAR" autocomplete="off" required>
+                <label for="security-upload-phrase" class="form-label">Escribe RESTAURAR</label>
+                <input type="text" name="confirm_phrase" id="security-upload-phrase" class="form-control" placeholder="RESTAURAR" autocomplete="off" required>
             </div>
             <div class="col-lg-3 d-grid">
                 <button type="submit" class="btn btn-outline-danger">
                     <i data-lucide="upload" class="me-1"></i>Subir y restaurar
                 </button>
+                <button type="reset" class="btn btn-outline-secondary security-extra" hidden>Cancelar</button>
             </div>
         </form>
     </div>
 </div>
+<a class="security-extra security-top" href="#security-nav" hidden>Volver a las secciones <i data-lucide="arrow-up" aria-hidden="true"></i></a>
+</section>
 
-<div class="row g-3">
+<section id="security-overview" class="security-section" aria-label="Consulta de archivos, registros y fallas" tabindex="-1">
+<nav class="security-extra security-links" aria-label="Consultas de Seguridad" hidden>
+    <a href="#security-archives">Respaldos ({{ $backupRows->count() }})</a>
+    <a href="#security-exports">Exportaciones ({{ count($exports) }})</a>
+    <a href="#security-trash">Papelera ({{ count($snapshots) }})</a>
+    <a href="#security-failures">Fallas ({{ count($failures) }})</a>
+</nav>
+<div class="row g-3 security-records">
     <div class="col-xl-6">
-        <div class="card h-100">
+        <div id="security-archives" tabindex="-1" class="card h-100">
             <div class="card-header">
-                <h4 class="card-title mb-0">Backups generados</h4>
+                <h2 class="h4 card-title mb-0">Respaldos generados</h2>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover mb-0">
+                    <table aria-label="Respaldos guardados" class="table table-hover mb-0">
                         <thead>
                             <tr>
                                 <th>Tipo</th>
                                 <th>Archivo</th>
                                 <th>Tamaño</th>
                                 <th>Fecha</th>
-                                <th class="text-end"></th>
+                                <th class="text-end"><span class="visually-hidden">Acciones</span></th>
                             </tr>
                         </thead>
                         <tbody>
-                            @forelse (collect($backups['database'] ?? [])->merge($backups['full'] ?? [])->merge($backups['migration'] ?? [])->sortByDesc('created_at') as $backup)
+                            @forelse ($backupRows as $backup)
                                 @php
                                     $type = $backupType($backup['type']);
                                 @endphp
                                 <tr>
-                                    <td>
+                                    <td data-label="Tipo">
                                         <span class="badge {{ $type['class'] }}">
                                             {{ $type['label'] }}
                                         </span>
                                     </td>
-                                    <td>{{ $backup['name'] }}</td>
-                                    <td>{{ $bytes($backup['size'] ?? 0) }}</td>
-                                    <td>{{ $dateTime($backup['created_at'] ?? null) }}</td>
-                                    <td class="text-end">
-                                        <div class="d-inline-flex align-items-center gap-2">
-                                            <a href="{{ route('finance.security.backups.download', ['type' => $backup['type'], 'filename' => $backup['name']]) }}" class="btn btn-sm btn-outline-primary" title="Descargar">
+                                    <td data-label="Archivo">{{ $backup['name'] }}</td>
+                                    <td data-label="Tamaño">{{ $bytes($backup['size'] ?? 0) }}</td>
+                                    <td data-label="Fecha">{{ $dateTime($backup['created_at'] ?? null) }}</td>
+                                    <td data-label="Acciones" class="text-end">
+                                        <div class="d-inline-flex flex-wrap align-items-center gap-2">
+                                            <a href="{{ route('finance.security.backups.download', ['type' => $backup['type'], 'filename' => $backup['name']]) }}" class="btn btn-sm btn-outline-primary" aria-label="Descargar {{ $backup['name'] }}" title="Descargar">
                                                 <i data-lucide="download"></i>
+                                                <span class="security-extra" hidden>Descargar</span>
                                             </a>
                                             @if (in_array($backup['type'], ['migration', 'database'], true))
-                                                <form method="POST" action="{{ route('finance.security.restore.backup') }}" class="d-inline" onsubmit="return financeConfirmRestore(this);">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" data-security-choose="{{ $backup['type'] }}::{{ $backup['name'] }}" aria-label="Elegir {{ $backup['name'] }} para restaurar" hidden>
+                                                    Elegir para restaurar
+                                                </button>
+                                                <form method="POST" action="{{ route('finance.security.restore.backup') }}" class="d-inline security-quick-restore" onsubmit="return financeConfirmRestore(this);">
                                                     @csrf
                                                     <input type="hidden" name="backup" value="{{ $backup['type'] }}::{{ $backup['name'] }}">
                                                     <input type="hidden" name="confirm_phrase" value="">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Restaurar este respaldo (reemplaza toda la base)">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Restaurar {{ $backup['name'] }} y reemplazar toda la base" title="Restaurar este respaldo (reemplaza toda la base)">
                                                         <i data-lucide="history"></i>
                                                     </button>
                                                 </form>
@@ -652,7 +733,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="text-center text-muted py-4">Sin backups generados</td>
+                                    <td colspan="5" class="text-center text-muted py-4">Sin respaldos generados</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -663,13 +744,13 @@
     </div>
 
     <div class="col-xl-6">
-        <div class="card h-100">
+        <div id="security-exports" tabindex="-1" class="card h-100">
             <div class="card-header">
-                <h4 class="card-title mb-0">Exportaciones Excel</h4>
+                <h2 class="h4 card-title mb-0">Exportaciones Excel y CSV</h2>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover mb-0">
+                    <table aria-label="Exportaciones" class="table table-hover mb-0">
                         <thead>
                             <tr>
                                 <th>Archivo</th>
@@ -680,9 +761,9 @@
                         <tbody>
                             @forelse ($exports as $export)
                                 <tr>
-                                    <td>{{ $export['name'] }}</td>
-                                    <td>{{ $bytes($export['size'] ?? 0) }}</td>
-                                    <td>{{ $dateTime($export['created_at'] ?? null) }}</td>
+                                    <td data-label="Archivo">{{ $export['name'] }}</td>
+                                    <td data-label="Tamaño">{{ $bytes($export['size'] ?? 0) }}</td>
+                                    <td data-label="Fecha">{{ $dateTime($export['created_at'] ?? null) }}</td>
                                 </tr>
                             @empty
                                 <tr>
@@ -697,14 +778,14 @@
     </div>
 
     <div class="col-12">
-        <div class="card h-100">
+        <div id="security-trash" tabindex="-1" class="card h-100">
             <div class="card-header">
-                <h4 class="card-title mb-1">Papelera de borrados</h4>
-                <p class="text-muted small mb-0">Puedes restaurar registros durante {{ $snapshotRecoveryDays }} días. El deshacer inmediato sigue disponible por 2 minutos; las categorías desactivadas se reactivan sin perder cambios posteriores.</p>
+                <h2 class="h4 card-title mb-1">Papelera de borrados</h2>
+                <p class="text-muted small mb-0">Puedes restaurar registros durante {{ $snapshotRecoveryDays }} días. El deshacer inmediato sigue disponible por 2 minutos. Las categorías desactivadas se reactivan sin perder cambios posteriores.</p>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover mb-0">
+                    <table aria-label="Papelera de borrados" class="table table-hover mb-0">
                         <thead>
                             <tr>
                                 <th>Tipo</th>
@@ -722,19 +803,19 @@
                                     $recoveryUntil = $snapshotRecoveryUntil($snapshot);
                                 @endphp
                                 <tr>
-                                    <td>{{ $snapshotType($snapshot->entity_type) }}</td>
-                                    <td>
+                                    <td data-label="Tipo">{{ $snapshotType($snapshot->entity_type) }}</td>
+                                    <td data-label="Registro">
                                         <div class="fw-semibold">{{ $snapshotLabel($snapshot) }}</div>
                                         <div class="text-muted small">#{{ $snapshot->entity_id }}@if ($snapshotAmount($snapshot)) · {{ $snapshotAmount($snapshot) }}@endif</div>
                                     </td>
-                                    <td>{{ $dateTime($snapshot->created_at) }}</td>
-                                    <td><span class="badge {{ $status['class'] }}">{{ $status['label'] }}</span></td>
-                                    <td>{{ $dateTime($recoveryUntil) }}</td>
-                                    <td class="text-end">
+                                    <td data-label="Eliminado">{{ $dateTime($snapshot->created_at) }}</td>
+                                    <td data-label="Estado"><span class="badge {{ $status['class'] }}">{{ $status['label'] }}</span></td>
+                                    <td data-label="Recuperable hasta">{{ $dateTime($recoveryUntil) }}</td>
+                                    <td data-label="Acción" class="text-end">
                                         @if ($status['recoverable'])
                                             <form method="POST" action="{{ route('finance.security.snapshots.restore', $snapshot->id) }}" onsubmit="return confirm('Se restaurará este registro y sus relaciones guardadas. ¿Continuar?');">
                                                 @csrf
-                                                <button type="submit" class="btn btn-sm btn-outline-primary">
+                                                <button type="submit" aria-label="Recuperar {{ $snapshotLabel($snapshot) }}" class="btn btn-sm btn-outline-primary">
                                                     <i data-lucide="history" class="me-1"></i>Restaurar
                                                 </button>
                                             </form>
@@ -756,15 +837,15 @@
     </div>
 
     <div class="col-12">
-        <div class="card h-100">
+        <div id="security-failures" tabindex="-1" class="card h-100">
             <div class="card-header">
-                <h4 class="card-title mb-0">Fallas financieras</h4>
+                <h2 class="h4 card-title mb-0">Fallas financieras</h2>
             </div>
             <div class="card-body border-bottom">
-                <form method="GET" action="{{ route('finance.security.index') }}" class="row g-2 align-items-end">
+                <form method="GET" action="{{ route('finance.security.index') }}" class="security-filters row g-2 align-items-end">
                     <div class="col-md-3">
-                        <label class="form-label">Módulo</label>
-                        <select name="module" class="form-select">
+                        <label for="security-module" class="form-label">Módulo</label>
+                        <select name="module" id="security-module" class="form-select">
                             <option value="">Todos</option>
                             @foreach ($failureModules as $module)
                                 <option value="{{ $module }}" @selected(($filters['module'] ?? '') === $module)>{{ $module }}</option>
@@ -772,31 +853,33 @@
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label">Estado</label>
-                        <select name="status" class="form-select">
+                        <label for="security-status" class="form-label">Estado</label>
+                        <select name="status" id="security-status" class="form-select">
                             <option value="">Todos</option>
                             <option value="open" @selected(($filters['status'] ?? '') === 'open')>Abierta</option>
                             <option value="resolved" @selected(($filters['status'] ?? '') === 'resolved')>Resuelta</option>
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label">Desde</label>
-                        <input type="date" name="date_from" class="form-control" value="{{ $filters['date_from'] ?? '' }}">
+                        <label for="security-from" class="form-label">Desde</label>
+                        <input type="date" name="date_from" id="security-from" class="form-control" value="{{ $filters['date_from'] ?? '' }}">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label">Hasta</label>
-                        <input type="date" name="date_to" class="form-control" value="{{ $filters['date_to'] ?? '' }}">
+                        <label for="security-to" class="form-label">Hasta</label>
+                        <input type="date" name="date_to" id="security-to" class="form-control" value="{{ $filters['date_to'] ?? '' }}">
                     </div>
                     <div class="col-md-1 d-flex justify-content-end">
-                        <button class="btn btn-outline-primary" type="submit">
+                        <button data-ob-action="primary" class="btn btn-outline-primary" type="submit" aria-label="Filtrar fallas">
                             <i data-lucide="filter"></i>
+                            <span class="security-extra" hidden>Filtrar</span>
                         </button>
                     </div>
                 </form>
+                <p class="security-extra text-muted small mt-2 mb-0" hidden>Se muestran hasta 50 fallas con los filtros elegidos.</p>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover mb-0">
+                    <table aria-label="Fallas financieras" class="table table-hover mb-0">
                         <thead>
                             <tr>
                                 <th>Fecha</th>
@@ -804,7 +887,7 @@
                                 <th>Acción</th>
                                 <th>Mensaje</th>
                                 <th>Estado</th>
-                                <th class="text-end"></th>
+                                <th class="text-end"><span class="visually-hidden">Acciones</span></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -813,22 +896,23 @@
                                     $status = $failureStatus($failure->status);
                                 @endphp
                                 <tr>
-                                    <td>{{ $dateTime($failure->occurred_at) }}</td>
-                                    <td>{{ $failure->module }}</td>
-                                    <td>{{ $failure->action }}</td>
-                                    <td style="min-width: 260px;">
+                                    <td data-label="Fecha">{{ $dateTime($failure->occurred_at) }}</td>
+                                    <td data-label="Módulo">{{ $failure->module }}</td>
+                                    <td data-label="Acción">{{ $failure->action }}</td>
+                                    <td data-label="Mensaje" style="min-width: 260px;">
                                         {{ $failure->message }}
                                         @if (! empty($failure->context))
-                                            <div class="text-muted small mt-1">{{ json_encode($failure->context, JSON_UNESCAPED_SLASHES) }}</div>
+                                            <details class="small mt-1"><summary>Detalles</summary>{{ json_encode($failure->context, JSON_UNESCAPED_SLASHES) }}</details>
                                         @endif
                                     </td>
-                                    <td><span class="badge {{ $status['class'] }}">{{ $status['label'] }}</span></td>
-                                    <td class="text-end">
+                                    <td data-label="Estado"><span class="badge {{ $status['class'] }}">{{ $status['label'] }}</span></td>
+                                    <td data-label="Resolver" class="text-end">
                                         @if ($failure->status !== 'resolved')
                                             <form method="POST" action="{{ route('finance.security.failures.resolve', $failure) }}">
                                                 @csrf
-                                                <button type="submit" class="btn btn-sm btn-success" title="Marcar resuelta">
+                                                <button type="submit" data-ob-action="secondary" class="btn btn-sm btn-success" aria-label="Marcar como resuelta la falla {{ $failure->id }}" title="Marcar resuelta">
                                                     <i data-lucide="check"></i>
+                                                    <span class="security-extra" hidden>Marcar resuelta</span>
                                                 </button>
                                             </form>
                                         @endif
@@ -845,6 +929,9 @@
             </div>
         </div>
     </div>
+</div>
+<a class="security-extra security-top" href="#security-nav" hidden>Volver a las secciones <i data-lucide="arrow-up" aria-hidden="true"></i></a>
+</section>
 </div>
 @endsection
 

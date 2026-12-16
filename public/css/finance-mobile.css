@@ -15,8 +15,10 @@
         margin-left: calc(var(--bs-main-nav-width) * -1);
     }
 
-    .page-container {
+    /* Al pasar de escritorio a móvil, aplicar el margen antes de medir los controles. */
+    .wrapper .page-container {
         margin-left: 0 !important;
+        transition: none;
     }
 
     /* Al abrir el menú "Más", ocultamos la barra inferior para que no se encime. */
@@ -146,6 +148,12 @@
    Ajustes solo para teléfono.
    ========================================================================= */
 @media (max-width: 767.98px) {
+    .finance-review-pending .review-links .badge {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
     .finance-credit-balances {
         width: 100%;
     }

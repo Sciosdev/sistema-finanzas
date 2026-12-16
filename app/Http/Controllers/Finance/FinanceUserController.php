@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\AvailableUserEmail;
 use App\Services\Finance\FinanceCatalogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -34,7 +35,7 @@ class FinanceUserController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['bail', 'required', 'string', 'email', 'max:255', new AvailableUserEmail, 'unique:users,email'],
             'password' => ['required', 'string', 'confirmed', Password::min(8)],
         ]);
 

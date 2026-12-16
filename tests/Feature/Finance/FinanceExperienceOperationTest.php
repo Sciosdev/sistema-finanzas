@@ -88,7 +88,7 @@ it('shows operation guidance for notifications tailscale and github', function (
         ->assertSee('Notificaciones web')
         ->assertSee('Ubuntu + Tailscale')
         ->assertSee('GitHub')
-        ->assertSee('No subí nada ni ejecuté comandos de Git');
+        ->assertSee('La página no ejecuta comandos de Git ni publica archivos.');
 });
 
 it('shows the improved Spanish login screen', function () {

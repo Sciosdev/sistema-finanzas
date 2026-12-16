@@ -87,7 +87,8 @@ class PlannedPaymentController extends Controller
         $expenseMovements = Movement::with(['account', 'category', 'person'])
             ->where('user_id', $user->id)
             ->where('movement_type', 'expense')
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereNotIn('id', $this->assignedExpenses($user->id))
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->orderByDesc('happened_on')
             ->orderByDesc('id')
             ->get();
@@ -467,52 +468,51 @@ class PlannedPaymentController extends Controller
             'account_id' => ['nullable', 'integer', Rule::exists('finance_accounts', 'id')->where('user_id', $payment->user_id)],
         ]);
 
-        $paidOn = isset($data['paid_on']) ? Carbon::parse($data['paid_on']) : today();
-        // Cuenta de donde salió el dinero: la elegida al pagar o, si no, la del
-        // pago planeado. Sin cuenta el egreso no se puede conciliar en cortes.
-        $accountId = $data['account_id'] ?? $payment->account_id;
-        $remaining = max(0, (float) $payment->amount - (float) $payment->paid_amount);
+        return DB::transaction(function () use ($payment, $data) {
+            $payment = PlannedPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            if ($payment->credit_installment_id || $payment->status === 'paid' || $payment->movement_id) {
+                return back()->with('error', 'El pago ya se registró o está vinculado. Revisa sus acciones antes de volver a pagar.');
+            }
 
-        $movement = null;
+            $paidOn = isset($data['paid_on']) ? Carbon::parse($data['paid_on']) : today();
+            // Cuenta de donde salió el dinero: la elegida al pagar o, si no, la del
+            // pago planeado. Sin cuenta el egreso no se puede conciliar en cortes.
+            $accountId = $data['account_id'] ?? $payment->account_id;
+            $remaining = max(0, (float) $payment->amount - (float) $payment->paid_amount);
 
-        if ($remaining > 0) {
-            $movement = Movement::create([
-                'user_id' => $payment->user_id,
-                'happened_on' => $paidOn->toDateString(),
-                'movement_type' => 'expense',
-                'amount' => $remaining,
-                'description' => 'Pago planeado: '.$payment->name,
-                'account_id' => $accountId,
-                'category_id' => $payment->category_id,
-                'person_id' => $payment->person_id,
-                'is_san_juan' => $payment->is_san_juan,
-                'source' => 'planned_payment',
+            $movement = null;
+
+            if ($remaining > 0) {
+                $movement = Movement::create([
+                    'user_id' => $payment->user_id,
+                    'happened_on' => $paidOn->toDateString(),
+                    'movement_type' => 'expense',
+                    'amount' => $remaining,
+                    'description' => 'Pago planeado: '.$payment->name,
+                    'account_id' => $accountId,
+                    'category_id' => $payment->category_id,
+                    'person_id' => $payment->person_id,
+                    'is_san_juan' => $payment->is_san_juan,
+                    'source' => 'planned_payment',
+                ]);
+            }
+
+            $payment->update([
+                'status' => 'paid',
+                'paid_amount' => $payment->amount,
+                'paid_on' => $paidOn->toDateString(),
+                'movement_id' => $movement?->id ?? $payment->movement_id,
+                'credit_purchase_id' => null,
+                'is_credit' => false,
             ]);
-        }
 
-        $payment->update([
-            'status' => 'paid',
-            'paid_amount' => $payment->amount,
-            'paid_on' => $paidOn->toDateString(),
-            'movement_id' => $movement?->id ?? $payment->movement_id,
-            'credit_purchase_id' => null,
-            'is_credit' => false,
-        ]);
-
-        return back()->with('success', 'Pago marcado como pagado.');
+            return back()->with('success', 'Pago marcado como pagado.');
+        });
     }
 
     public function markPaidWithCredit(Request $request, PlannedPayment $payment)
     {
         abort_unless($payment->user_id === $request->user()->id, 403);
-
-        if ($payment->credit_installment_id) {
-            return back()->with('error', 'Desvincula primero la mensualidad de este pago.');
-        }
-
-        if ($payment->movement_id) {
-            return back()->with('error', 'Este pago ya tiene un movimiento real vinculado; no lo marque con credito para evitar duplicar egresos.');
-        }
 
         $user = $request->user();
         $data = $request->validate([
@@ -521,38 +521,32 @@ class PlannedPaymentController extends Controller
             'credit_purchase_id' => ['nullable', 'integer', Rule::exists('finance_credit_purchases', 'id')->where(fn ($query) => $query->where('user_id', $user->id))],
         ]);
 
-        $credit = ! empty($data['credit_purchase_id'])
-            ? CreditPurchase::where('user_id', $user->id)->findOrFail($data['credit_purchase_id'])
-            : null;
-        $paidOn = isset($data['paid_on']) ? Carbon::parse($data['paid_on']) : today();
-        $accountId = $data['account_id'] ?? $credit?->account_id ?? $payment->account_id;
+        return $this->coverWithCredit($payment, function (PlannedPayment $payment) use ($user, $data) {
+            $credit = ! empty($data['credit_purchase_id'])
+                ? CreditPurchase::where('user_id', $user->id)->findOrFail($data['credit_purchase_id'])
+                : null;
+            $paidOn = isset($data['paid_on']) ? Carbon::parse($data['paid_on']) : today();
+            $accountId = $data['account_id'] ?? $credit?->account_id ?? $payment->account_id;
 
-        $payment->update([
-            'status' => 'paid',
-            'paid_amount' => $payment->amount,
-            'paid_on' => $paidOn->toDateString(),
-            'account_id' => $accountId,
-            'credit_purchase_id' => $credit?->id,
-            'movement_id' => null,
-            'is_credit' => true,
-        ]);
+            $payment->update([
+                'status' => 'paid',
+                'paid_amount' => $payment->amount,
+                'paid_on' => $paidOn->toDateString(),
+                'account_id' => $accountId,
+                'credit_purchase_id' => $credit?->id,
+                'movement_id' => null,
+                'is_credit' => true,
+            ]);
 
-        return redirect()
-            ->route('finance.planned.index', ['month' => $payment->period_month->format('Y-m')])
-            ->with('success', 'Pago marcado como cubierto con credito. La deuda queda en la seccion de creditos.');
+            return redirect()
+                ->route('finance.planned.index', ['month' => $payment->period_month->format('Y-m')])
+                ->with('success', 'Pago marcado como cubierto con credito. La deuda queda en la seccion de creditos.');
+        });
     }
 
     public function markPaidWithNewCredit(Request $request, PlannedPayment $payment)
     {
         abort_unless($payment->user_id === $request->user()->id, 403);
-
-        if ($payment->credit_installment_id) {
-            return back()->with('error', 'Desvincula primero la mensualidad de este pago.');
-        }
-
-        if ($payment->movement_id) {
-            return back()->with('error', 'Este pago ya tiene un movimiento real vinculado; no lo pagues con credito para evitar duplicar egresos.');
-        }
 
         $user = $request->user();
         $data = $request->validate([
@@ -561,28 +555,28 @@ class PlannedPaymentController extends Controller
             'months' => ['nullable', 'integer', 'min:1', 'max:60'],
         ]);
 
-        $paidOn = isset($data['paid_on']) ? Carbon::parse($data['paid_on']) : today();
-        $months = (int) ($data['months'] ?? 1);
-        $accountId = $data['account_id'] ?? $payment->account_id;
-        $total = round((float) $payment->amount, 2);
+        return $this->coverWithCredit($payment, function (PlannedPayment $payment) use ($user, $data) {
+            $paidOn = isset($data['paid_on']) ? Carbon::parse($data['paid_on']) : today();
+            $months = (int) ($data['months'] ?? 1);
+            $accountId = $data['account_id'] ?? $payment->account_id;
+            $total = round((float) $payment->amount, 2);
 
-        // Por defecto la primera mensualidad cae en el mes/día del pago planeado.
-        $firstMonth = $payment->period_month->copy()->startOfMonth();
-        $dueDay = $payment->due_date?->day;
+            // Por defecto la primera mensualidad cae en el mes/día del pago planeado.
+            $firstMonth = $payment->period_month->copy()->startOfMonth();
+            $dueDay = $payment->due_date?->day;
 
-        // Si la tarjeta tiene ciclo configurado (corte/pago), calcula la fecha real
-        // de pago con ese ciclo, igual que la creacion normal de creditos. Asi un
-        // cargo hecho despues del corte se va al estado de cuenta del mes siguiente.
-        $account = $accountId ? Account::where('user_id', $user->id)->find($accountId) : null;
-        if ($account && $account->hasCreditCycle()) {
-            $due = $account->firstDueDateFor($paidOn->copy());
-            if ($due) {
-                $firstMonth = $due->copy()->startOfMonth();
-                $dueDay = (int) $due->day;
+            // Si la tarjeta tiene ciclo configurado (corte/pago), calcula la fecha real
+            // de pago con ese ciclo, igual que la creacion normal de creditos. Asi un
+            // cargo hecho despues del corte se va al estado de cuenta del mes siguiente.
+            $account = $accountId ? Account::where('user_id', $user->id)->find($accountId) : null;
+            if ($account && $account->hasCreditCycle()) {
+                $due = $account->firstDueDateFor($paidOn->copy());
+                if ($due) {
+                    $firstMonth = $due->copy()->startOfMonth();
+                    $dueDay = (int) $due->day;
+                }
             }
-        }
 
-        $credit = DB::transaction(function () use ($user, $payment, $paidOn, $months, $accountId, $total, $firstMonth, $dueDay) {
             $credit = CreditPurchase::create([
                 'user_id' => $user->id,
                 'purchase_date' => $paidOn->toDateString(),
@@ -609,12 +603,30 @@ class PlannedPaymentController extends Controller
                 'is_credit' => true,
             ]);
 
-            return $credit;
+            return redirect()
+                ->route('finance.planned.index', ['month' => $payment->period_month->format('Y-m')])
+                ->with('success', 'Credito "'.$credit->name.'" creado y pago cubierto. La deuda quedo en la seccion de creditos.');
         });
+    }
 
-        return redirect()
-            ->route('finance.planned.index', ['month' => $payment->period_month->format('Y-m')])
-            ->with('success', 'Credito "'.$credit->name.'" creado y pago cubierto. La deuda quedo en la seccion de creditos.');
+    private function coverWithCredit(PlannedPayment $payment, callable $cover)
+    {
+        return DB::transaction(function () use ($payment, $cover) {
+            $current = PlannedPayment::where('user_id', $payment->user_id)
+                ->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            if ($current->credit_installment_id) {
+                return back()->with('error', 'Desvincula primero la mensualidad de este pago.');
+            }
+            if ($current->movement_id) {
+                return back()->with('error', 'El pago ya tiene un movimiento real vinculado.');
+            }
+            // Una plantilla puede heredar la marca de crédito sin estar aún cubierta.
+            if ($current->credit_purchase_id || ($current->is_credit && $current->status === 'paid')) {
+                return back()->with('error', 'Este pago ya se cubrió con crédito. Revísalo antes de volver a pagar.');
+            }
+
+            return $cover($current);
+        });
     }
 
     /**
@@ -755,6 +767,12 @@ class PlannedPaymentController extends Controller
         ];
     }
 
+    private function assignedExpenses(int $userId): Builder
+    {
+        return PlannedPayment::where('user_id', $userId)
+            ->whereNotNull('movement_id')->select('movement_id');
+    }
+
     public function link(Request $request, PlannedPayment $payment)
     {
         abort_unless($payment->user_id === $request->user()->id, 403);
@@ -767,7 +785,8 @@ class PlannedPaymentController extends Controller
         $movements = Movement::with(['account', 'category', 'person'])
             ->where('user_id', $user->id)
             ->where('movement_type', 'expense')
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereNotIn('id', $this->assignedExpenses($user->id))
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->orderByDesc('happened_on')
             ->orderByDesc('id')
             ->get()
@@ -808,22 +827,32 @@ class PlannedPaymentController extends Controller
             ],
         ]);
 
-        $movement = Movement::where('user_id', $request->user()->id)
-            ->where('movement_type', 'expense')
-            ->findOrFail($data['movement_id']);
+        return DB::transaction(function () use ($request, $payment, $data) {
+            $payment = PlannedPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            $movement = Movement::where('user_id', $request->user()->id)
+                ->where('movement_type', 'expense')
+                ->lockForUpdate()->findOrFail($data['movement_id']);
 
-        $payment->update([
-            'status' => 'paid',
-            'paid_amount' => $payment->amount,
-            'paid_on' => $movement->happened_on->toDateString(),
-            'movement_id' => $movement->id,
-            'credit_purchase_id' => null,
-            'is_credit' => false,
-        ]);
+            if ($payment->credit_installment_id || $payment->movement_id || $payment->credit_purchase_id) {
+                return back()->with('error', 'Este pago ya tiene un vínculo. Revísalo antes de cambiarlo.');
+            }
+            if ($this->assignedExpenses($payment->user_id)->where('movement_id', $movement->id)->exists()) {
+                return back()->with('error', 'Este egreso ya está vinculado a otro pago planeado.');
+            }
 
-        return redirect()
-            ->route('finance.planned.index', ['month' => $payment->period_month->format('Y-m')])
-            ->with('success', 'Pago vinculado con el movimiento real.');
+            $payment->update([
+                'status' => 'paid',
+                'paid_amount' => $payment->amount,
+                'paid_on' => $movement->happened_on->toDateString(),
+                'movement_id' => $movement->id,
+                'credit_purchase_id' => null,
+                'is_credit' => false,
+            ]);
+
+            return redirect()
+                ->route('finance.planned.index', ['month' => $payment->period_month->format('Y-m')])
+                ->with('success', 'Pago vinculado con el movimiento real.');
+        });
     }
 
     public function linkInstallment(Request $request, PlannedPayment $payment)
@@ -1030,9 +1059,12 @@ class PlannedPaymentController extends Controller
             // Movimiento generado al marcar como pagado: se elimina. Si era un
             // movimiento real vinculado (capturado aparte), solo se desvincula.
             if ($payment->movement_id) {
-                $movement = $payment->movement;
+                $movement = Movement::where('user_id', $payment->user_id)->lockForUpdate()->find($payment->movement_id);
+                $shared = $movement && (PlannedPayment::where('movement_id', $movement->id)
+                    ->whereKeyNot($payment->id)->exists()
+                    || CreditInstallment::where('movement_id', $movement->id)->exists());
 
-                if ($movement && $movement->source === 'planned_payment') {
+                if ($movement && ! $shared && $movement->source === 'planned_payment') {
                     $movement->delete();
                     $notes[] = 'se elimino el movimiento de gasto generado';
                 } else {

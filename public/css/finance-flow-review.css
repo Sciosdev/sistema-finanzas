@@ -1,0 +1,226 @@
+/* Vista previa de una plantilla y elección de un movimiento ya registrado. */
+html[data-finance-appearance="orbita"] .finance-flow-review {
+    container: flow-review / inline-size;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+
+    .review-exclusive, .review-selection:not(:empty) { display: inline-block !important; }
+    .review-classic-period { display: none; }
+    .review-heading {
+        margin: 0 0 20px !important;
+        gap: 12px !important;
+        justify-content: space-between;
+    }
+    .review-heading.row > div { width: auto; max-width: 100%; padding: 0; }
+    .review-heading h1 {
+        margin: 0 !important;
+        font-size: 40px;
+        line-height: 1.1;
+        font-weight: 500 !important;
+        letter-spacing: -.045em;
+    }
+    .review-month { margin-top: 6px; }
+    .review-month::first-letter, .review-period strong::first-letter { text-transform: uppercase; }
+    .btn { min-height: 42px; max-width: 100%; white-space: normal; }
+    .btn svg { width: 16px; height: 16px; flex: none; }
+    .form-control { min-width: 0; min-height: 42px; }
+    .card { border-radius: var(--ob-radius); }
+    .card-title { font-size: 20px; font-weight: 550; letter-spacing: -.032em; }
+    .card-header, .card-footer { padding: 18px 22px; }
+    .card-header p { color: var(--ob-muted); }
+    .badge {
+        font-weight: 560;
+        font-size: 12px;
+        line-height: 1.3;
+        padding: 5px 10px;
+        color: var(--ob-ink) !important;
+        background: var(--ob-inset) !important;
+        border-radius: 99px;
+        white-space: normal;
+    }
+    .badge-soft-success { background: var(--ob-accent) !important; color: #17181a !important; }
+
+    .review-period, .card.review-overview {
+        color: white;
+        background: var(--ob-panel);
+        border: 1px solid #ffffff29;
+        border-radius: var(--ob-radius);
+        box-shadow: var(--ob-shadow);
+    }
+    .review-period {
+        display: grid !important;
+        grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) minmax(0,1fr);
+        align-items: center;
+        gap: 24px;
+        padding: 24px;
+        margin-bottom: 20px;
+    }
+    .review-period span, .review-overview .text-muted { font-size: 14px; color: #d7dadf !important; }
+    .review-period strong {
+        display: block;
+        font-size: clamp(22px, 2.6cqi, 36px);
+        font-weight: 500;
+        line-height: 1.22;
+        margin-top: 6px;
+        letter-spacing: -.045em;
+    }
+    .review-period svg { color: var(--ob-accent); width: 26px; height: 26px; }
+    .review-availability { padding-left: 24px; border-left: 1px solid #ffffff38; }
+    .review-availability span { color: var(--ob-accent); }
+    .review-availability strong { font-size: 18px; letter-spacing: -.025em; }
+
+    .list-group-item {
+        background: transparent;
+        color: var(--ob-ink);
+        border-color: var(--ob-stroke);
+        padding-inline: 22px;
+    }
+    .form-check { padding-left: 0; display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; }
+    .form-check > small { grid-column: 2; }
+    .form-check small { margin-top: 3px; font-size: 13px; }
+    .form-check-input {
+        margin: 1px 0 0;
+        width: 21px;
+        height: 21px;
+        align-self: start;
+        cursor: pointer;
+        border-color: var(--ob-muted);
+        scroll-margin-top: 95px;
+    }
+    .form-check-input:disabled { cursor: default; }
+    .form-check-label { cursor: pointer; font-size: 15px; }
+    [data-copy-row]:has(.form-check-input:checked) {
+        background: color-mix(in srgb, var(--ob-ink) 4%, transparent);
+        box-shadow: inset 4px 0 var(--ob-focus);
+    }
+    [data-copy-row] :is(.text-warning, .text-info) { color: var(--ob-ink) !important; font-weight: 560; }
+    [data-copy-row] :is(input, .row > div) { min-width: 0; }
+    [data-copy-row] .form-control { width: 100%; }
+    [data-copy-row] .form-control:disabled { color: var(--ob-muted); opacity: 1; }
+    [data-copy-review] .card-footer { gap: 12px; flex-wrap: wrap; align-items: center; }
+    .review-selection { font-size: 16px; font-weight: 560; margin-right: auto; }
+    [data-copy-confirm]:disabled { color: var(--ob-muted); background: var(--ob-inset); border-color: var(--ob-stroke); opacity: 1; box-shadow: none; }
+
+    .review-overview .card-title { color: white; font-size: 23px; }
+    .review-overview .card-header { border-color: #ffffff2e; }
+    .review-overview .card-body { padding: 20px 22px; }
+    .review-overview .row {
+        display: grid;
+        margin: 0;
+        grid-template-columns: repeat(4,minmax(0,1fr));
+        gap: 16px;
+    }
+    .review-overview .row > div { width: auto; margin: 0; padding: 0; }
+    .review-overview strong { font-weight: 530; font-size: 17px; color: white !important; }
+    .review-key { order: -1; }
+    .review-key strong {
+        font-size: clamp(23px, 2.9cqi, 36px);
+        color: var(--ob-accent) !important;
+        letter-spacing: -.045em;
+        line-height: 1.2;
+    }
+    .review-overview .badge:not(.badge-soft-success) { background: #ffffff21 !important; color: white !important; }
+    .table { min-width: 0; }
+    .table :is(th, td) { vertical-align: middle; padding: 14px 10px; }
+    .table :is(th, td):first-child { padding-left: 22px; }
+    .table :is(th, td):last-child { padding-right: 22px; }
+    .table tr:last-child td { border-bottom: 0; }
+    .review-title { font-weight: 550; }
+    .review-date { white-space: nowrap; color: var(--ob-muted); }
+    .review-amount { font-size: 16px; font-weight: 570; white-space: nowrap; }
+    .review-amount.text-success { color: var(--ob-ink) !important; }
+    :is(.review-amount, .btn-link).text-danger { color: var(--ob-danger) !important; }
+    .review-linked .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px !important; }
+    .review-action form { gap: 8px !important; }
+    .review-action .form-control { min-width: 92px; padding-inline: 8px; }
+    .review-action .btn {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        background: var(--ob-ink);
+        border-color: var(--ob-ink);
+        color: var(--ob-paper);
+        font-weight: 540;
+        white-space: nowrap;
+        box-shadow: var(--ob-lift);
+    }
+    .review-action .btn:hover { background: color-mix(in srgb, var(--ob-ink) 86%, var(--ob-paper)); }
+    .review-action .btn:disabled { background: var(--ob-inset); color: var(--ob-muted); border-color: var(--ob-stroke); box-shadow: none; opacity: 1; }
+
+    /* Una sola tabla y un solo formulario por movimiento en todos los anchos. */
+    @container flow-review (max-width: 960px) {
+        .table, .table tbody { display: block; width: 100%; }
+        .table thead {
+            position: absolute;
+            height: 1px;
+            width: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+        .table tbody tr {
+            display: grid;
+            grid-template-columns: minmax(0,1fr) auto;
+            gap: 8px 16px;
+            padding: 18px;
+            border-bottom: 1px solid var(--ob-stroke);
+        }
+        .table tbody tr:last-child { border-bottom: 0; }
+        .table tbody tr td { padding: 0 !important; border: 0; background: transparent; box-shadow: none; }
+        .review-date { grid-area: 1 / 1; font-size: 13px; }
+        .review-amount { grid-area: 1 / 2; }
+        .review-title { grid-column: 1 / -1; font-size: 16px; }
+        .review-field { display: grid; grid-template-columns: 84px 1fr; gap: 12px; }
+        .review-field span { display: inline !important; color: var(--ob-muted); }
+        .review-field, .review-action, .review-linked td:last-child, .table td[colspan] { grid-column: 1 / -1; }
+        .review-action { margin-top: 5px; }
+        .review-action .form-control { max-width: none !important; }
+        .review-action .btn { min-width: 44%; }
+    }
+    @container flow-review (max-width: 720px) {
+        .review-heading h1 { font-size: 32px; }
+        .review-period { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 14px; padding: 17px; }
+        .review-period strong { font-size: 20px; }
+        .review-period span { font-size: 13px; }
+        .review-period svg { width: 19px; height: 19px; }
+        .review-availability {
+            grid-column: 1 / -1;
+            border-left: 0;
+            border-top: 1px solid #ffffff38;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            justify-content: space-between;
+            padding: 12px 0 0;
+        }
+        .review-availability strong { margin: 0; font-size: 15px; }
+        .review-overview .row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+        .review-overview .row strong { font-size: 16px; }
+        .review-overview .review-key { grid-column: 1 / -1; }
+        .review-overview .review-key strong { font-size: 30px; }
+        .list-group-item, .card-header, .card-footer, .review-overview .card-body { padding-inline: 16px; }
+        .review-selection { flex-basis: 100%; }
+        .review-heading, [data-copy-review] .card-footer { gap: 10px !important; }
+        .form-control, .btn { min-height: 44px; }
+        [data-copy-row] .row { align-items: start !important; }
+        [data-copy-row] .col-12 { width: 100%; }
+        [data-copy-row] .col-5 { width: 42%; }
+        [data-copy-row] .col-7 { width: 58%; }
+        .form-check { padding-block: 5px; }
+        .review-action .btn { min-width: 50%; }
+    }
+    @container flow-review (max-width: 420px) {
+        [data-copy-review] .card-footer .btn { width: 100%; }
+        .review-period strong { font-size: 18px; }
+        .review-availability strong { font-size: 14px; }
+    }
+    @container flow-review (max-width: 350px) {
+        .review-period { column-gap: 8px; padding-inline: 14px; }
+        .review-period strong { font-size: 16px; }
+        .review-availability strong { font-size: 13px; }
+        [data-copy-row] .col-5, [data-copy-row] .col-7 { width: 100%; }
+        .review-action form { flex-wrap: wrap; }
+        .review-action .btn { width: 100%; }
+        .review-action .form-control { width: 100%; }
+    }
+}

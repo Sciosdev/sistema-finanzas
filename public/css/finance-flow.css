@@ -1,0 +1,245 @@
+/* Ingresos esperados y Flujo planeado. Sin JS se conservan todas las secciones. */
+html[data-finance-appearance="orbita"] .finance-flow {
+    overflow-wrap: anywhere;
+
+    .flow-heading { row-gap: 1rem; margin-inline: 0; }
+    .flow-heading > div { padding-inline: 0; }
+    .flow-heading h1 {
+        font-size: clamp(1.9rem, 3vw, 2.55rem);
+        line-height: 1.12;
+        font-weight: 520 !important;
+        letter-spacing: -.046em;
+    }
+    .flow-heading input { min-width: 0; max-width: 100% !important; width: 12rem; }
+    .flow-heading button { white-space: nowrap; }
+
+    .flow-totals {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .9rem;
+        margin: 0;
+        > div { margin: 0; padding: 0; width: auto; }
+        .card-body { padding: 1.35rem; }
+        p { font-weight: 530; }
+        .card h4 {
+            font-size: clamp(1.45rem, 2vw, 1.95rem);
+            font-weight: 550 !important;
+            letter-spacing: -.044em;
+            color: var(--ob-ink) !important;
+            margin-top: .55rem;
+        }
+        > div:first-child .card {
+            isolation: isolate;
+            background: var(--ob-panel);
+            border-color: #292b30;
+            overflow: hidden;
+            :is(p, small) { color: #e1e3e6 !important; }
+            h4 { color: white !important; }
+            p::before {
+                content: "";
+                display: inline-block;
+                background: var(--ob-accent);
+                width: .58rem;
+                height: .58rem;
+                border-radius: 50%;
+                margin: 0 .55rem .07rem 0;
+            }
+            &::after {
+                content: "";
+                position: absolute;
+                inset: -4rem -4rem auto auto;
+                z-index: -1;
+                width: 10rem;
+                height: 10rem;
+                border: 1px solid #ffffff30;
+                border-radius: 50%;
+                box-shadow: 0 0 0 14px #ffffff08, 0 0 0 32px #ffffff06;
+            }
+        }
+    }
+    &.flow-payments .flow-totals {
+        grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr));
+        > div { min-width: 0; }
+    }
+    @media (min-width: 1200px) {
+        &.flow-payments .flow-totals {
+            container: flow-totals / inline-size;
+            @container flow-totals (max-width: 800px) {
+                > div { grid-column: span 2; }
+            }
+        }
+    }
+    .flow-menu:not([hidden]) {
+        display: flex;
+        gap: .25rem;
+        width: fit-content;
+        max-width: 100%;
+        margin: 1.4rem 0 1rem;
+        padding: .25rem;
+        border: 1px solid var(--ob-stroke);
+        border-radius: 1.15rem;
+        background: var(--ob-inset);
+
+        a {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            gap: .5rem;
+            min-height: 44px;
+            padding: .45rem 1rem;
+            border-radius: .95rem;
+            font-size: .9rem;
+            font-weight: 560;
+            color: var(--ob-muted);
+            line-height: 1.25;
+        }
+        svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
+        a:hover { color: var(--ob-ink); text-decoration: underline; text-underline-offset: .25em; }
+        a[aria-current] { background: var(--ob-paper); color: var(--ob-ink); box-shadow: var(--ob-lift); }
+    }
+
+    &[data-flow-panel]:not([data-flow-panel="list"]) :is(.flow-list, .flow-credit),
+    &[data-flow-panel]:not([data-flow-panel="copy"]) .flow-copy,
+    &[data-flow-panel]:not([data-flow-panel="new"]) .flow-new { display: none; }
+
+    > .card { scroll-margin-top: 6rem; }
+    .card-header { padding: 1.25rem; }
+    .card-title { font-size: 1.18rem; font-weight: 570; letter-spacing: -.025em; }
+    .card-header [data-planned-filter] {
+        color: var(--ob-muted);
+        background: transparent;
+        border-color: var(--ob-stroke);
+        min-height: 38px;
+        border-radius: 2rem;
+        padding-inline: .85rem;
+    }
+    .card-header [data-planned-filter]:is(.active, :hover) {
+        background: var(--ob-ink);
+        color: var(--ob-paper);
+    }
+    .badge {
+        display: inline-block;
+        white-space: normal;
+        border-radius: .65rem;
+        padding: .38rem .55rem;
+        font-size: .77rem;
+        font-weight: 550;
+        line-height: 1.32;
+        color: var(--ob-ink) !important;
+        background: var(--ob-soft) !important;
+    }
+    .badge-soft-danger {
+        color: var(--ob-danger) !important;
+        background: color-mix(in srgb, var(--ob-danger) 10%, transparent) !important;
+    }
+    .badge-soft-success { background: color-mix(in srgb, var(--ob-accent) 26%, var(--ob-paper)) !important; }
+    .flow-list td > a { color: var(--ob-ink); text-decoration: underline; text-underline-offset: .2em; }
+    .modal :is(.btn-success, .btn-warning) {
+        background: var(--ob-ink);
+        color: var(--ob-paper);
+        border-color: transparent;
+    }
+    .modal :is(.btn-outline-success, .btn-outline-warning, .btn-outline-danger) {
+        background: var(--ob-paper);
+        color: var(--ob-ink);
+        border-color: var(--ob-stroke);
+        &:hover { background: var(--ob-inset); }
+    }
+    .modal .btn-outline-danger { color: var(--ob-danger); }
+    .flow-list > .card-body { display: flex; flex-direction: column; }
+    .flow-list .table-responsive { order: -2; }
+    .flow-bulk { order: -1; background: color-mix(in srgb, var(--ob-soft) 60%, transparent); }
+    .flow-creditors { border-bottom: 0 !important; }
+    :is(.flow-list,.flow-credit) { container: flow-table / inline-size; }
+    .table-responsive { min-width: 0; max-width: 100%; }
+    .flow-list tr[id] { scroll-margin-block: 6rem; }
+    .flow-list tr:target { outline: 2px solid var(--ob-focus); outline-offset: -2px; }
+    .table {
+        width: 100%;
+        min-width: 0 !important;
+        margin: 0;
+        :is(td,th) { vertical-align: middle; padding: .95rem .6rem; white-space: normal; }
+        td:first-child, th:first-child { padding-left: 1.25rem; }
+        td:last-child, th:last-child { padding-right: 1.25rem; }
+        td:is([data-flow-label="Pago"],[data-flow-label="Ingreso"],[data-flow-label="Crédito"]) { font-weight: 580; }
+        td[data-flow-label="Monto"] { font-weight: 620; }
+        td[data-flow-label="Saldo"] { color: var(--ob-ink) !important; }
+        :is([data-flow-label="Fecha"],[data-flow-label="Vence"]) { min-width: 7.1rem; white-space: nowrap; }
+        [data-flow-label="Acciones"] .btn { min-width: 6.9rem !important; }
+    }
+    :is(.modal, .flow-new, .flow-copy, .flow-bulk, td[colspan]) {
+        :is(input,select,textarea,.btn) { min-width: 0; max-width: 100%; }
+        :is(.row, .d-flex) > * { min-width: 0; }
+    }
+
+    @container flow-table (max-width: 1050px) {
+        .table {
+            display: block;
+            thead { display: none; }
+            tbody { display: block; }
+            tr:not([hidden]) {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0,1fr));
+                gap: .85rem;
+                padding: 1.2rem;
+                border-bottom: 1px solid var(--ob-stroke);
+            }
+            tr td:is(:first-child, :last-child), tr td {
+                display: block;
+                min-width: 0;
+                padding: 0;
+                border: 0;
+                text-align: start !important;
+                white-space: normal;
+            }
+            td[data-flow-label]::before {
+                content: attr(data-flow-label);
+                display: block;
+                font-size: .76rem;
+                font-weight: 500;
+                margin-bottom: .2rem;
+                color: var(--ob-muted);
+            }
+            td:is([data-flow-label="Pago"], [data-flow-label="Ingreso"], [data-flow-label="Crédito"]) {
+                grid-column: 1 / -1;
+                order: -1;
+                font-size: 1.12rem;
+                letter-spacing: -.02em;
+            }
+            td:is([data-flow-label="Pago"],[data-flow-label="Ingreso"],[data-flow-label="Crédito"],[data-flow-label="Acciones"])::before { display: none; }
+            td[data-flow-label="Acciones"] { align-self: end; grid-column-end: -1; }
+            td[colspan] { grid-column: 1 / -1; }
+        }
+    }
+    @container flow-table (max-width: 600px) {
+        .table tr:not([hidden]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+        .table td:is([data-flow-label="Acciones"],[data-flow-label="Movimiento"]) { grid-column: 1 / -1; }
+        .card-header > div { width: 100%; }
+        .card-header > div > span { display: none; }
+        .card-header [data-planned-filter] { flex: 1 0 40%; }
+    }
+    @media (max-width: 1199.98px) {
+        &.flow-payments .flow-totals { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
+    @media (max-width: 767.98px) {
+        .flow-heading input { width: 100%; padding-inline: .65rem; }
+        .flow-heading button { padding-inline: .8rem; }
+        .modal-body > .border:first-child .row > div { width: 50%; }
+        .modal-body :is(.text-success,.text-warning) { color: var(--ob-ink) !important; }
+        .flow-totals { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; }
+        &.flow-incomes .flow-totals > div:first-child { grid-column: 1 / -1; }
+        .flow-totals .card-body { padding: .95rem; }
+        .flow-totals p { font-size: .82rem; }
+        .flow-totals .card h4 { font-size: clamp(1.15rem,5.35vw,1.7rem); }
+        .flow-menu:not([hidden]) {
+            width: 100%;
+            gap: .1rem;
+            a { flex: 1 1 0; padding: .45rem .2rem; flex-direction: column; font-size: .8rem; gap: .3rem; }
+        }
+        .btn, .card-header [data-planned-filter] { min-height: 44px; }
+        .modal-body { padding: 1rem; }
+        .modal .form-control, .modal .form-select { font-size: 1rem; }
+        .form-check-input { width: 1.25rem; height: 1.25rem; }
+    }
+}

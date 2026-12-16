@@ -3,17 +3,24 @@
 @section('content')
 @php
     $money = fn ($value) => '$' . number_format((float) $value, 2);
+    $breakdowns = collect($reconciliations)->map(function (array $rows) {
+        return [
+            'rows' => $rows,
+            'mismatches' => collect($rows)->filter(fn ($row) => abs($row['difference']) > 0.01)->count(),
+        ];
+    });
 @endphp
 
 @include('finance.partials.flash')
 
-<div class="row align-items-center mb-3">
+<div class="finance-cuts">
+<div class="row align-items-center mb-3 cuts-heading">
     <div class="col-md-6">
-        <h4 class="mb-0 fw-semibold">Cortes diarios</h4>
+        <h1 class="h4 mb-0 fw-semibold">Cortes diarios</h1>
     </div>
     <div class="col-md-6">
         <form method="GET" action="{{ route('finance.cuts.index') }}" class="d-flex justify-content-md-end gap-2">
-            <input type="month" name="month" class="form-control" style="max-width: 180px" value="{{ $monthValue }}">
+            <input type="month" name="month" aria-label="Mes del historial" class="form-control" style="max-width: 180px" value="{{ $monthValue }}">
             <button class="btn btn-outline-primary" type="submit">
                 <i data-lucide="calendar-search" class="me-1"></i>Ver
             </button>
@@ -23,22 +30,24 @@
 
 @include('finance.partials.money-overview')
 
-<div class="card">
+<section class="card cut-entry">
     <div class="card-header">
-        <h4 class="card-title mb-0">Nuevo corte</h4>
+        <h2 class="card-title mb-0">Nuevo corte</h2>
+        <a href="#historial-cortes" class="cut-link" hidden>Ver historial <i data-lucide="arrow-down" aria-hidden="true"></i></a>
     </div>
     <div class="card-body">
         @include('finance.partials.cut-form')
     </div>
-</div>
+</section>
 
-<div class="card">
+<section class="card cut-history" id="historial-cortes" tabindex="-1">
     <div class="card-header">
-        <h4 class="card-title mb-0">Historial de cortes</h4>
+        <h2 class="card-title mb-0">Historial de cortes</h2>
+        <span class="cut-period" hidden>{{ ucfirst(\Illuminate\Support\Carbon::createFromFormat('!Y-m', $monthValue)->translatedFormat('F Y')) }}</span>
     </div>
     <div class="card-body p-0">
-        <div class="table-responsive d-none d-md-block">
-            <table class="table table-hover mb-0">
+        <div class="table-responsive d-none d-md-block" role="region" aria-label="Cortes del mes" tabindex="0">
+            <table class="table table-hover mb-0" aria-label="Historial de cortes">
                 <thead>
                     <tr>
                         <th>Fecha</th>
@@ -54,17 +63,15 @@
                 </thead>
                 <tbody>
                     @forelse ($cuts as $cut)
-                        @php($rec = $reconciliations[$cut->id] ?? [])
-                        @php($hasBaseline = collect($rec)->contains(fn ($r) => $r['has_baseline']))
-                        @php($mismatched = collect($rec)->filter(fn ($r) => $r['has_baseline'] && abs($r['difference']) > 0.01))
+                        @php($detail = $breakdowns[$cut->id] ?? ['rows' => [], 'mismatches' => 0])
                         <tr>
                             <td>
-                                <button type="button" class="btn btn-sm btn-link p-0 me-1 align-baseline" data-bs-toggle="collapse" data-bs-target="#cut-detail-{{ $cut->id }}" aria-expanded="false" title="Ver diferencia por cuenta">
-                                    <i data-lucide="chevron-down" class="fs-16"></i>
+                                <button type="button" class="btn btn-sm btn-link p-0 me-1 align-baseline cut-toggle" data-bs-toggle="collapse" data-bs-target="#cut-detail-{{ $cut->id }}" aria-expanded="false" aria-controls="cut-detail-{{ $cut->id }}" aria-label="Diferencia por cuenta del {{ $cut->cut_date->format('d/m/Y') }}" title="Ver diferencia por cuenta">
+                                    <i data-lucide="chevron-down" class="fs-16" aria-hidden="true"></i>
                                 </button>
                                 {{ $cut->cut_date->format('Y-m-d') }}
-                                @if ($mismatched->isNotEmpty())
-                                    <span class="badge badge-soft-danger ms-1">{{ $mismatched->count() }} descuadre(s)</span>
+                                @if ($detail['mismatches'])
+                                    <span class="badge badge-soft-danger ms-1">{{ $detail['mismatches'] }} {{ $detail['mismatches'] === 1 ? 'descuadre' : 'descuadres' }}</span>
                                 @endif
                             </td>
                             <td class="text-end">{{ $money($cut->expected_leftover) }}</td>
@@ -84,13 +91,13 @@
                             <td colspan="9" class="p-0 border-0">
                                 <div class="collapse" id="cut-detail-{{ $cut->id }}">
                                     <div class="p-3 bg-body-tertiary">
-                                        @if (! $hasBaseline)
+                                        @if (empty($detail['rows']))
                                             <p class="text-muted mb-0 small">
-                                                <i data-lucide="flag" class="me-1"></i>Primer corte: es tu punto de partida, todavía no hay diferencia por comparar.
+                                                <i data-lucide="flag" class="me-1"></i>Este corte no tiene saldos por cuenta.
                                             </p>
                                         @else
-                                            <h6 class="mb-2">Diferencia por cuenta</h6>
-                                            <table class="table table-sm mb-0">
+                                            <h3 class="h6 mb-2">Diferencia por cuenta</h3>
+                                            <table class="table table-sm mb-0" aria-label="Diferencia por cuenta del {{ $cut->cut_date->format('d/m/Y') }}">
                                                 <thead>
                                                     <tr>
                                                         <th>Cuenta</th>
@@ -100,13 +107,14 @@
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    @foreach ($rec as $row)
+                                                    @foreach ($detail['rows'] as $row)
                                                         @php($diff = (float) $row['difference'])
                                                         @php($cuadra = abs($diff) <= 0.01)
                                                         <tr>
                                                             <td>
-                                                                <span class="rounded-circle d-inline-block me-1" style="width: 10px; height: 10px; background: {{ $row['color'] ?: '#4d5761' }}"></span>
+                                                                <span class="rounded-circle d-inline-block me-1" style="width: 10px; height: 10px; background: {{ preg_match('/^#[0-9a-f]{6}$/i', $row['color'] ?? '') ? $row['color'] : '#4d5761' }}"></span>
                                                                 {{ $row['name'] }}
+                                                                @unless ($row['has_baseline']) <small class="text-muted d-block">Desde el saldo inicial</small> @endunless
                                                             </td>
                                                             <td class="text-end">{{ $money($row['expected']) }}</td>
                                                             <td class="text-end">{{ $money($row['real']) }}</td>
@@ -134,15 +142,13 @@
         {{-- Vista móvil: una tarjeta por corte con su desglose por cuenta. --}}
         <div class="d-md-none finance-mobile-list">
             @forelse ($cuts as $cut)
-                @php($rec = $reconciliations[$cut->id] ?? [])
-                @php($hasBaseline = collect($rec)->contains(fn ($r) => $r['has_baseline']))
-                @php($mismatched = collect($rec)->filter(fn ($r) => $r['has_baseline'] && abs($r['difference']) > 0.01))
+                @php($detail = $breakdowns[$cut->id] ?? ['rows' => [], 'mismatches' => 0])
                 <div class="finance-mobile-row px-3 py-3 border-bottom">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <div class="fw-semibold">
                             {{ $cut->cut_date->format('Y-m-d') }}
-                            @if ($mismatched->isNotEmpty())
-                                <span class="badge badge-soft-danger ms-1">{{ $mismatched->count() }} descuadre(s)</span>
+                            @if ($detail['mismatches'])
+                                <span class="badge badge-soft-danger ms-1">{{ $detail['mismatches'] }} {{ $detail['mismatches'] === 1 ? 'descuadre' : 'descuadres' }}</span>
                             @endif
                         </div>
                         <span class="badge {{ $cut->status === 'ok' ? 'badge-soft-success' : 'badge-soft-danger' }}">
@@ -161,21 +167,27 @@
                             <div class="{{ (float) $cut->amount_missing < 0 ? 'text-danger' : 'text-success' }}">{{ $money($cut->amount_missing) }}</div>
                         </div>
                     </div>
-                    <button type="button" class="btn btn-sm btn-link p-0 mt-2" data-bs-toggle="collapse" data-bs-target="#cut-detail-m-{{ $cut->id }}">
+                    <button type="button" class="btn btn-sm btn-link p-0 mt-2 cut-toggle" data-bs-toggle="collapse" data-bs-target="#cut-detail-m-{{ $cut->id }}" aria-expanded="false" aria-controls="cut-detail-m-{{ $cut->id }}">
                         <i data-lucide="chevron-down" class="fs-16 me-1"></i>Diferencia por cuenta
                     </button>
                     <div class="collapse mt-2" id="cut-detail-m-{{ $cut->id }}">
-                        @if (! $hasBaseline)
-                            <p class="text-muted mb-0 small">Primer corte: es tu punto de partida, todavía no hay diferencia por comparar.</p>
+                        <dl class="cut-amounts" hidden>
+                            <div><dt>Saldo proyectado</dt><dd>{{ $money($cut->expected_leftover) }}</dd></div>
+                            <div><dt>Tarjetas</dt><dd>{{ $money($cut->cards_amount) }}</dd></div>
+                            <div><dt>Efectivo</dt><dd>{{ $money($cut->cash_amount) }}</dd></div>
+                        </dl>
+                        @if (empty($detail['rows']))
+                            <p class="text-muted mb-0 small">Este corte no tiene saldos por cuenta.</p>
                         @else
-                            @foreach ($rec as $row)
+                            @foreach ($detail['rows'] as $row)
                                 @php($diff = (float) $row['difference'])
                                 @php($cuadra = abs($diff) <= 0.01)
-                                <div class="d-flex justify-content-between align-items-center small py-1 border-top">
+                                <div class="d-flex justify-content-between align-items-center small py-1 border-top cut-detail-account">
                                     <span>
-                                        <span class="rounded-circle d-inline-block me-1" style="width: 10px; height: 10px; background: {{ $row['color'] ?: '#4d5761' }}"></span>
+                                        <span class="rounded-circle d-inline-block me-1" style="width: 10px; height: 10px; background: {{ preg_match('/^#[0-9a-f]{6}$/i', $row['color'] ?? '') ? $row['color'] : '#4d5761' }}"></span>
                                         {{ $row['name'] }}
-                                        <span class="text-muted">({{ $money($row['real']) }} de {{ $money($row['expected']) }})</span>
+                                        @unless ($row['has_baseline']) <small class="text-muted d-block">Desde el saldo inicial</small> @endunless
+                                        <span class="text-muted d-block">Declarado {{ $money($row['real']) }} · Esperado {{ $money($row['expected']) }}</span>
                                     </span>
                                     <span class="fw-semibold {{ $cuadra ? 'text-success' : ($diff < 0 ? 'text-danger' : 'text-warning') }}">
                                         {{ $cuadra ? 'Cuadra' : (($diff < 0 ? 'Falta ' : 'Sobra ') . $money(abs($diff))) }}
@@ -190,79 +202,27 @@
             @endforelse
         </div>
     </div>
+</section>
 </div>
 @endsection
 
 @section('scripts')
 <script>
-    // Diferencia por cuenta EN VIVO al capturar el corte: compara lo que escribes
-    // contra lo esperado (saldo del corte anterior + movimientos), igual que el
-    // backend. Solo informativo; no envía nada extra ni cambia el cálculo.
-    document.addEventListener('DOMContentLoaded', function () {
-        const numberFormat = (value) => value
-            .toFixed(2)
-            .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
-        document.querySelectorAll('[data-cut-form]').forEach(function (form) {
-            const inputs = form.querySelectorAll('[data-cut-balance][data-expected]');
-
-            if (!inputs.length) {
-                return;
-            }
-
-            const summary = form.querySelector('[data-cut-summary]');
-
-            const refresh = () => {
-                const mismatches = [];
-
-                inputs.forEach(function (input) {
-                    const expected = parseFloat(input.dataset.expected);
-                    const real = parseFloat(input.value);
-                    const note = input.closest('.col-md-4').querySelector('[data-cut-diff]');
-
-                    if (!note) {
-                        return;
-                    }
-
-                    if (!isFinite(expected) || input.value === '' || !isFinite(real)) {
-                        note.textContent = '';
-                        note.className = 'd-block';
-                        return;
-                    }
-
-                    const diff = Math.round((real - expected) * 100) / 100;
-                    const esperado = 'Esperado $' + numberFormat(expected);
-
-                    if (Math.abs(diff) <= 0.01) {
-                        note.textContent = esperado + ' · cuadra';
-                        note.className = 'd-block text-success';
-                    } else if (diff < 0) {
-                        note.textContent = esperado + ' · faltan $' + numberFormat(Math.abs(diff));
-                        note.className = 'd-block text-danger';
-                        mismatches.push((input.dataset.accountName || 'Cuenta') + ' (−$' + numberFormat(Math.abs(diff)) + ')');
-                    } else {
-                        note.textContent = esperado + ' · sobran $' + numberFormat(diff);
-                        note.className = 'd-block text-warning';
-                        mismatches.push((input.dataset.accountName || 'Cuenta') + ' (+$' + numberFormat(diff) + ')');
-                    }
-                });
-
-                if (summary) {
-                    if (mismatches.length) {
-                        summary.classList.remove('d-none', 'alert-secondary', 'alert-success');
-                        summary.classList.add('alert-warning');
-                        summary.innerHTML = '<strong>Cuentas que no cuadran:</strong> ' + mismatches.join(', ');
-                    } else {
-                        summary.classList.remove('d-none', 'alert-warning', 'alert-secondary');
-                        summary.classList.add('alert-success');
-                        summary.textContent = 'Todas las cuentas cuadran con lo esperado.';
-                    }
-                }
-            };
-
-            inputs.forEach((input) => input.addEventListener('input', refresh));
-            refresh();
-        });
-    });
+    // La tabla y la lista móvil tienen controles distintos para el mismo corte.
+    function revealPendingCut() {
+        const match = /^#cut-(\d+)$/.exec(location.hash);
+        if (!match) return;
+        const controls = document.querySelectorAll('.cut-history .cut-toggle');
+        const button = [...controls].find(control =>
+            ['cut-detail-' + match[1], 'cut-detail-m-' + match[1]].includes(control.getAttribute('aria-controls'))
+            && control.getClientRects().length
+        );
+        if (!button) return;
+        if (button.getAttribute('aria-expanded') !== 'true') button.click();
+        button.focus({ preventScroll: true });
+        button.scrollIntoView({ block: 'center' });
+    }
+    document.addEventListener('DOMContentLoaded', revealPendingCut);
+    window.addEventListener('hashchange', revealPendingCut);
 </script>
 @endsection

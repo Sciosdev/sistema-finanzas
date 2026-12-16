@@ -4,7 +4,7 @@
     $refundOld = fn ($field, $default = '') => old('card_refund_form') ? old($field, $default) : $default;
 @endphp
 
-<section class="card" id="card-refunds" aria-labelledby="card-refunds-title">
+<section class="card credit-adjustment" id="card-refunds" tabindex="-1" aria-labelledby="card-refunds-title">
     <div class="card-header">
         <h4 class="card-title mb-1" id="card-refunds-title">Devoluciones de tarjeta</h4>
         <p class="text-muted mb-0">Registra la devolución que aparece en tu banco. Reduce las mensualidades pendientes del periodo indicado sin crear un movimiento de efectivo.</p>
@@ -33,7 +33,7 @@
             </div>
             <div class="col-md-2">
                 <label for="card-refund-amount" class="form-label">Importe devuelto</label>
-                <input type="number" name="amount" id="card-refund-amount" class="form-control text-end" step="0.01" min="0.01" max="999999999999.99" value="{{ $refundOld('amount') }}" required>
+                <input type="number" name="amount" inputmode="decimal" id="card-refund-amount" class="form-control text-end" step="0.01" min="0.01" max="999999999999.99" value="{{ $refundOld('amount') }}" required>
             </div>
             <div class="col-md-5">
                 <label for="card-refund-description" class="form-label">Concepto que aparece en el banco</label>
@@ -48,8 +48,8 @@
             </div>
         </form>
     </div>
-    <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0">
+    <div class="table-responsive credit-refund-history">
+        <table class="table table-sm align-middle mb-0" aria-label="Historial de devoluciones">
             <thead>
                 <tr>
                     <th>Fecha / periodo</th>
@@ -63,19 +63,19 @@
             <tbody>
                 @forelse ($refundRows as $refund)
                     <tr>
-                        <td class="text-nowrap">
+                        <td data-credit-label="Fecha y periodo" class="text-nowrap">
                             {{ $refund->received_on->format('Y-m-d') }}
                             <div class="text-muted small">Pago {{ $refund->period_month->format('Y-m') }}</div>
                         </td>
-                        <td>
+                        <td data-credit-label="Tarjeta y concepto">
                             <span class="fw-semibold">{{ $refund->account?->name ?? 'Cuenta no disponible' }}</span>
                             <div>{{ $refund->description }}</div>
                             @if ($refund->originalPurchase)
                                 <div class="text-muted small">Compra de origen: {{ $refund->originalPurchase->name }}</div>
                             @endif
                         </td>
-                        <td class="text-end text-success text-nowrap">{{ $refundMoney($refund->amount) }}</td>
-                        <td>
+                        <td data-credit-label="Devolución" class="text-end text-success text-nowrap">{{ $refundMoney($refund->amount) }}</td>
+                        <td data-credit-label="Aplicada a mensualidades">
                             @foreach ($refund->allocations as $allocation)
                                 @php($target = $allocation->targetInstallment)
                                 <div class="small">
@@ -87,12 +87,12 @@
                                 </div>
                             @endforeach
                         </td>
-                        <td class="small">{{ $refund->notes }}</td>
-                        <td class="text-end">
+                        <td data-credit-label="Referencia" class="small">{{ $refund->notes }}</td>
+                        <td data-credit-label="Acciones" class="text-end">
                             <form method="POST" action="{{ route('finance.credits.card-refunds.destroy', $refund) }}" onsubmit="return confirm('¿Eliminar esta devolución? Su importe volverá a quedar pendiente en las mensualidades.');">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar devolución</button>
+                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Eliminar devolución de {{ $refundMoney($refund->amount) }} por {{ $refund->description }}">Eliminar devolución</button>
                             </form>
                         </td>
                     </tr>

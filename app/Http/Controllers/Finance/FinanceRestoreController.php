@@ -7,6 +7,7 @@ use App\Services\Finance\FinanceBackupService;
 use App\Services\Finance\FinanceFailureReporter;
 use App\Services\Finance\FinanceRestoreService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Restauración estilo All-in-One (owner-only).
@@ -35,13 +36,13 @@ class FinanceRestoreController extends Controller
         [$type, $filename] = $this->splitBackup($data['backup']);
 
         if (! in_array($type, ['migration', 'database'], true)) {
-            return back()->with('error', 'Tipo de respaldo no válido para restaurar.');
+            return back()->with('security_section', 'restore')->with('error', 'Tipo de respaldo no válido para restaurar.');
         }
 
         try {
             $path = $this->backups->downloadPath($type, $filename);
         } catch (\Throwable) {
-            return back()->with('error', 'No se encontró el respaldo seleccionado.');
+            return back()->with('security_section', 'restore')->with('error', 'No se encontró el respaldo seleccionado.');
         }
 
         return $this->runRestore($request, $path, 'lista:' . $filename);
@@ -54,16 +55,18 @@ class FinanceRestoreController extends Controller
             'confirm_phrase' => ['required', 'in:RESTAURAR'],
         ], $this->phraseMessages());
 
-        $stored = $request->file('package')->store('finance-restore-tmp');
-        $path = storage_path('app/' . $stored);
-
-        $response = $this->runRestore($request, $path, 'archivo:' . $request->file('package')->getClientOriginalName());
-
-        if (is_file($path)) {
-            @unlink($path);
+        $package = $request->file('package');
+        $disk = Storage::disk('local');
+        $stored = $package->store('finance-restore-tmp', 'local');
+        if (! $stored) {
+            return back()->with('security_section', 'restore')->with('error', 'No se pudo guardar temporalmente el paquete. No se inició la restauración.');
         }
 
-        return $response;
+        try {
+            return $this->runRestore($request, $disk->path($stored), 'archivo:' . $package->getClientOriginalName());
+        } finally {
+            $disk->delete($stored);
+        }
     }
 
     private function runRestore(Request $request, string $packagePath, string $source)
@@ -78,6 +81,7 @@ class FinanceRestoreController extends Controller
 
             return redirect()
                 ->route('finance.security.index')
+                ->with('security_section', 'restore')
                 ->with('error', 'No se restauró nada porque falló el backup automático previo. ' . ($backup['message'] ?? ''));
         }
 
@@ -92,6 +96,7 @@ class FinanceRestoreController extends Controller
 
         return redirect()
             ->route('finance.security.index')
+            ->with('security_section', 'restore')
             ->with($result['ok'] ? 'success' : 'error', ($result['ok']
                 ? 'Restauración completada. '
                 : 'No se pudo restaurar (revisa el detalle). ')

@@ -31,13 +31,14 @@
 
 @include('finance.partials.flash')
 
-<div class="row align-items-center mb-3">
+<div class="finance-flow flow-payments" data-flow @if ($errors->any() && old('period_month') && ! old('_method')) data-flow-create-error @endif>
+<div class="row align-items-center mb-3 flow-heading">
     <div class="col-md-6">
-        <h4 class="mb-0 fw-semibold">Flujo planeado</h4>
+        <h1 class="h4 mb-0 fw-semibold">Flujo planeado</h1>
     </div>
     <div class="col-md-6">
         <form method="GET" action="{{ route('finance.planned.index') }}" class="d-flex justify-content-md-end gap-2">
-            <input type="month" name="month" class="form-control" style="max-width: 180px" value="{{ $monthValue }}">
+            <input type="month" name="month" aria-label="Mes de consulta" class="form-control" style="max-width: 180px" value="{{ $monthValue }}">
             <button class="btn btn-outline-primary" type="submit">
                 <i data-lucide="calendar-search" class="me-1"></i>Ver
             </button>
@@ -45,7 +46,7 @@
     </div>
 </div>
 
-<div class="row g-3 mb-3">
+<div class="row g-3 mb-3 flow-totals">
     <div class="col-xl-3 col-md-6">
         <div class="card mb-0 h-100">
             <div class="card-body">
@@ -399,7 +400,13 @@
     </div>
 @endforeach
 
-<div class="card">
+<nav class="flow-menu" aria-label="Opciones de pagos" hidden>
+    <a href="#pagos-del-mes" data-flow-view="list"><i data-lucide="calendar-days"></i>Pagos del mes</a>
+    <a href="#nuevo-pago" data-flow-view="new"><i data-lucide="plus"></i>Nuevo pago</a>
+    <a href="#copiar-mes" data-flow-view="copy"><i data-lucide="copy"></i>Copiar mes</a>
+</nav>
+
+<div class="card flow-copy" id="copiar-mes" tabindex="-1">
     <div class="card-header">
         <h4 class="card-title mb-0">Copiar flujo como plantilla</h4>
     </div>
@@ -422,7 +429,7 @@
     </div>
 </div>
 
-<div class="card">
+<div class="card flow-new" id="nuevo-pago" tabindex="-1">
     <div class="card-header">
         <h4 class="card-title mb-0">Nuevo pago planeado</h4>
     </div>
@@ -431,24 +438,24 @@
             @csrf
             <div class="row g-3">
                 <div class="col-md-2">
-                    <label class="form-label">Mes</label>
-                    <input type="month" name="period_month" class="form-control" value="{{ old('period_month', $monthValue) }}" required>
+                    <label class="form-label" for="flow-period_month">Mes</label>
+                    <input id="flow-period_month" type="month" name="period_month" class="form-control" value="{{ old('period_month', $monthValue) }}" required>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Vence</label>
-                    <input type="date" name="due_date" class="form-control" value="{{ old('due_date') }}">
+                    <label class="form-label" for="flow-due_date">Vence</label>
+                    <input id="flow-due_date" type="date" name="due_date" class="form-control" value="{{ old('due_date') }}">
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Pago</label>
-                    <input type="text" name="name" class="form-control" value="{{ old('name') }}" required>
+                    <label class="form-label" for="flow-name">Pago</label>
+                    <input id="flow-name" type="text" name="name" class="form-control" value="{{ old('name') }}" required>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Monto</label>
-                    <input type="number" name="amount" class="form-control" step="0.01" min="0.01" value="{{ old('amount') }}" required>
+                    <label class="form-label" for="flow-amount">Monto</label>
+                    <input id="flow-amount" type="number" name="amount" class="form-control" step="0.01" min="0.01" value="{{ old('amount') }}" required>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Cuenta</label>
-                    <select name="account_id" class="form-select">
+                    <label class="form-label" for="flow-account_id">Cuenta</label>
+                    <select id="flow-account_id" name="account_id" class="form-select">
                         <option value="">-</option>
                         @foreach ($accounts as $account)
                             <option value="{{ $account->id }}">{{ $account->name }}</option>
@@ -456,8 +463,8 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Categoría</label>
-                    <select name="category_id" class="form-select">
+                    <label class="form-label" for="flow-category_id">Categoría</label>
+                    <select id="flow-category_id" name="category_id" class="form-select">
                         <option value="">-</option>
                         @foreach ($categories as $category)
                             <option value="{{ $category->id }}">{{ $category->name }}</option>
@@ -465,8 +472,8 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Persona</label>
-                    <select name="person_id" class="form-select">
+                    <label class="form-label" for="flow-person_id">Persona</label>
+                    <select id="flow-person_id" name="person_id" class="form-select">
                         <option value="">-</option>
                         @foreach ($people as $person)
                             <option value="{{ $person->id }}">{{ $person->name }}</option>
@@ -474,8 +481,8 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Notas</label>
-                    <input type="text" name="notes" class="form-control" value="{{ old('notes') }}">
+                    <label class="form-label" for="flow-notes">Notas</label>
+                    <input id="flow-notes" type="text" name="notes" class="form-control" value="{{ old('notes') }}">
                 </div>
                 <div class="col-md-3">
                     <div class="form-check mt-md-4 pt-md-2">
@@ -490,12 +497,12 @@
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Días antes en que puede cobrarse</label>
-                    <input type="number" name="charge_window_before_days" class="form-control" min="0" max="7" value="{{ old('charge_window_before_days', 0) }}">
+                    <label class="form-label" for="flow-charge_window_before_days">Días antes en que puede cobrarse</label>
+                    <input id="flow-charge_window_before_days" type="number" name="charge_window_before_days" class="form-control" min="0" max="7" value="{{ old('charge_window_before_days', 0) }}">
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Días después en que puede cobrarse</label>
-                    <input type="number" name="charge_window_after_days" class="form-control" min="0" max="7" value="{{ old('charge_window_after_days', 0) }}">
+                    <label class="form-label" for="flow-charge_window_after_days">Días después en que puede cobrarse</label>
+                    <input id="flow-charge_window_after_days" type="number" name="charge_window_after_days" class="form-control" min="0" max="7" value="{{ old('charge_window_after_days', 0) }}">
                 </div>
                 <div class="col-12">
                     <div class="text-muted small">Ejemplo: si vence el día 10 y colocas 1 antes y 1 después, el sistema considerará que puede cobrarse del día 9 al 11.</div>
@@ -510,7 +517,7 @@
     </div>
 </div>
 
-<div class="card">
+<div class="card flow-list" id="pagos-del-mes" tabindex="-1">
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
         <h4 class="card-title mb-0">Pagos del mes</h4>
         <div class="d-flex flex-wrap align-items-center gap-2">
@@ -523,7 +530,7 @@
     </div>
     <div class="card-body p-0">
         <p class="text-muted small px-3 pt-3 mb-0">Las mensualidades de Créditos aparecen abajo automáticamente. Registra su pago desde Créditos; los pagos planeados vinculados se muestran como una sola obligación.</p>
-        <div class="border-bottom p-3">
+        <div class="border-bottom p-3 flow-creditors">
             <div class="d-flex flex-column flex-lg-row justify-content-between gap-2 mb-3">
                 <div>
                     <h5 class="mb-1">A quien se le debe este mes</h5>
@@ -560,7 +567,7 @@
                 <div class="text-muted small">Sin deuda de creditos pendiente para este mes.</div>
             @endif
         </div>
-        <div class="border-bottom p-3">
+        <div class="border-bottom p-3 flow-bulk">
             <div class="d-flex flex-column flex-lg-row justify-content-between gap-3 mb-3">
                 <div>
                     <h5 class="mb-1">Acciones masivas</h5>
@@ -656,12 +663,12 @@
                                 default => 'badge-soft-primary',
                             };
                         @endphp
-                        <tr data-planned-row data-bulk-planned-payment-row data-status="{{ $filterStatus($displayStatus) }}" @if ($filterStatus($displayStatus) !== $initialFilter) hidden @endif>
-                            <td>
+                        <tr id="planned-payment-{{ $payment->id }}" tabindex="-1" data-planned-row data-bulk-planned-payment-row data-status="{{ $filterStatus($displayStatus) }}" @if ($filterStatus($displayStatus) !== $initialFilter) hidden @endif>
+                            <td data-flow-label="Elegir">
                                 <input class="form-check-input" type="checkbox" value="{{ $payment->id }}" aria-label="Seleccionar {{ $payment->name }}" data-bulk-planned-payment-checkbox>
                             </td>
-                            <td>{{ $payment->due_date?->format('Y-m-d') ?? '-' }}</td>
-                            <td>
+                            <td data-flow-label="Vence">{{ $payment->due_date?->format('Y-m-d') ?? '-' }}</td>
+                            <td data-flow-label="Pago">
                                 {{ $payment->name }}
                                 @if ($linkedInstallment)
                                     <span class="badge badge-soft-info ms-1">Misma mensualidad; se cuenta una vez</span>
@@ -685,10 +692,10 @@
                                     <div class="text-muted small">Ventana: {{ $chargeWindowStart->format('Y-m-d') }} a {{ $chargeWindowEnd->format('Y-m-d') }}</div>
                                 @endif
                             </td>
-                            <td>{{ $payment->category?->name ?? '-' }}</td>
-                            <td class="text-end">{{ $money($payment->amount) }}</td>
-                            <td class="text-end">{{ $money($payment->paid_amount) }}</td>
-                            <td>
+                            <td data-flow-label="Categoría">{{ $payment->category?->name ?? '-' }}</td>
+                            <td data-flow-label="Monto" class="text-end">{{ $money($payment->amount) }}</td>
+                            <td data-flow-label="Pagado" class="text-end">{{ $money($payment->paid_amount) }}</td>
+                            <td data-flow-label="Pronto pago">
                                 @if ($displayStatus === 'skipped')
                                     <span class="text-muted">—</span>
                                 @else
@@ -697,15 +704,15 @@
                                     </span>
                                 @endif
                             </td>
-                            <td>
+                            <td data-flow-label="Estado">
                                 <span class="badge {{ $statusClasses[$displayStatus] ?? 'badge-soft-warning' }}">
                                     {{ $statusLabels[$displayStatus] ?? 'Pendiente' }}
                                 </span>
                             </td>
-                            <td>
+                            <td data-flow-label="Origen">
                                 <span class="badge {{ $originClass }}">{{ $originLabel }}</span>
                             </td>
-                            <td class="text-end">
+                            <td data-flow-label="Acciones" class="text-end">
                                 <button type="button" class="btn btn-sm btn-outline-primary w-100" style="min-width: 118px" data-bs-toggle="modal" data-bs-target="#planned-payment-actions-{{ $payment->id }}">
                                     <i data-lucide="list-checks" class="me-1"></i>Acciones
                                 </button>
@@ -811,7 +818,7 @@
     </div>
 </div>
 
-<div class="card">
+<div class="card flow-credit" id="mensualidades" tabindex="-1">
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
         <h4 class="card-title mb-0">Mensualidades de créditos</h4>
         <div class="d-flex flex-wrap align-items-center gap-2">
@@ -866,22 +873,22 @@
                             };
                         @endphp
                         <tr data-planned-row data-status="{{ $filterStatus($displayStatus) }}" @if ($filterStatus($displayStatus) !== $initialFilter) hidden @endif>
-                            <td>{{ $effectiveDue?->format('Y-m-d') ?? '-' }}</td>
-                            <td>{{ $credit?->name ?? '-' }}
+                            <td data-flow-label="Vence">{{ $effectiveDue?->format('Y-m-d') ?? '-' }}</td>
+                            <td data-flow-label="Crédito">{{ $credit?->name ?? '-' }}
                                 @if ($plannedDue)
                                     <small class="d-block text-muted">Pago previsto {{ $plannedDue->format('Y-m-d') }} · cuota vence {{ $installment->due_date?->format('Y-m-d') ?? '-' }}</small>
                                 @endif
                             </td>
-                            <td>{{ $installment->installment_number }} / {{ $credit?->months ?? '-' }}</td>
-                            <td>{{ $credit?->category?->name ?? '-' }}</td>
-                            <td class="text-end">
+                            <td data-flow-label="Mensualidad">{{ $installment->installment_number }} / {{ $credit?->months ?? '-' }}</td>
+                            <td data-flow-label="Categoría">{{ $credit?->category?->name ?? '-' }}</td>
+                            <td data-flow-label="Monto" class="text-end">
                                 {{ $money($installment->amount) }}
                                 @php $installmentDue = (float) ($creditInstallmentDue[$installment->id] ?? 0); @endphp
                                 @if (in_array($installment->status, ['pending', 'overdue'], true) && $installmentDue < (float) $installment->amount - 0.005)
                                     <small class="d-block text-info">Falta {{ $money($installmentDue) }} (abonos libres aplicados)</small>
                                 @endif
                             </td>
-                            <td>
+                            <td data-flow-label="Pronto pago">
                                 @if ($displayStatus === 'skipped')
                                     <span class="text-muted">—</span>
                                 @else
@@ -890,15 +897,15 @@
                                     </span>
                                 @endif
                             </td>
-                            <td>
+                            <td data-flow-label="Estado">
                                 <span class="badge {{ $statusClasses[$displayStatus] ?? 'badge-soft-warning' }}">
                                     {{ $statusLabels[$displayStatus] ?? 'Pendiente' }}
                                 </span>
                             </td>
-                            <td>
+                            <td data-flow-label="Origen">
                                 <span class="badge {{ $originClass }}">{{ $originLabel }}</span>
                             </td>
-                            <td class="text-end">
+                            <td data-flow-label="Acciones" class="text-end">
                                 <button type="button" class="btn btn-sm btn-outline-primary w-100" style="min-width: 118px" data-bs-toggle="modal" data-bs-target="#credit-installment-actions-{{ $installment->id }}">
                                     <i data-lucide="list-checks" class="me-1"></i>Acciones
                                 </button>
@@ -1012,6 +1019,7 @@
         </div>
     </div>
 @endforeach
+</div>
 @endsection
 
 @section('scripts')
@@ -1059,6 +1067,7 @@
 
             selectVisibleCheckboxes.forEach(function (checkbox) {
                 checkbox.checked = allVisibleChecked;
+                checkbox.disabled = visible.length === 0;
                 checkbox.indeterminate = checkedVisible.length > 0 && checkedVisible.length < visible.length;
             });
         }
@@ -1066,6 +1075,8 @@
         function applyFilter(filter) {
             rows.forEach(function (row) {
                 row.hidden = filter !== 'all' && row.getAttribute('data-status') !== filter;
+                var checkbox = row.querySelector('[data-bulk-planned-payment-checkbox]');
+                if (row.hidden && checkbox) checkbox.checked = false;
             });
             emptyRows.forEach(function (row) {
                 row.hidden = Boolean(row.parentElement.querySelector('[data-planned-row]:not([hidden])'));

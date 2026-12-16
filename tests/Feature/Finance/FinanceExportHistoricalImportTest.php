@@ -160,7 +160,9 @@ it('previews and stores historical CSV movements after review', function () {
         ->assertSee('Guardar movimientos válidos');
 
     $this->actingAs($user)
-        ->post(route('finance.imports.historical.store'))
+        ->post(route('finance.imports.historical.store'), [
+            'preview_id' => session('finance_historical_import_preview.preview_id'),
+        ])
         ->assertRedirect(route('finance.movements.index'))
         ->assertSessionHas('success');
 
@@ -195,7 +197,9 @@ it('keeps historical rows with non-zero reconciliation difference in review', fu
         ->assertSee('Diferencia de conciliación distinta de 0');
 
     $this->actingAs($user)
-        ->post(route('finance.imports.historical.store'))
+        ->post(route('finance.imports.historical.store'), [
+            'preview_id' => session('finance_historical_import_preview.preview_id'),
+        ])
         ->assertRedirect(route('finance.movements.index'));
 
     $this->assertDatabaseMissing('finance_movements', [
@@ -222,7 +226,9 @@ it('accepts common historical CSV column aliases safely', function () {
         ->assertSessionHas('success');
 
     $this->actingAs($user)
-        ->post(route('finance.imports.historical.store'))
+        ->post(route('finance.imports.historical.store'), [
+            'preview_id' => session('finance_historical_import_preview.preview_id'),
+        ])
         ->assertRedirect(route('finance.movements.index'));
 
     $this->assertDatabaseHas('finance_movements', [

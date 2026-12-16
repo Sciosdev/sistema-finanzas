@@ -28,6 +28,7 @@ class FinanceReleasePackager
         'bootstrap',
         'config',
         'database',
+        'lang',
         'public',
         'resources',
         'routes',
@@ -197,6 +198,7 @@ class FinanceReleasePackager
             'storage/',
             'public/storage/',
             'public/hot',
+            'vendor/pestphp/pest/.temp/',
         ];
 
         foreach ($prefixes as $prefix) {

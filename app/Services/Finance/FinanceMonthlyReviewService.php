@@ -22,7 +22,7 @@ class FinanceMonthlyReviewService
 
         $movements = Movement::with(['category', 'person'])
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->orderBy('happened_on')
             ->orderBy('id')
             ->get();

@@ -26,7 +26,7 @@ class FinanceSummaryService
 
         $movementQuery = Movement::query()
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()]);
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()]);
 
         $income = $this->sumMoney((clone $movementQuery)->where('movement_type', 'income')->sum('amount'));
         $yields = $this->sumMoney((clone $movementQuery)->where('movement_type', 'yield')->sum('amount'));
@@ -134,7 +134,7 @@ class FinanceSummaryService
 
         $query = Movement::query()
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$start->toDateString(), $date->toDateString()]);
+            ->whereBetween('happened_on', [$start->toDateString(), $date->copy()->endOfDay()->toDateTimeString()]);
 
         $income = $this->sumMoney((clone $query)->where('movement_type', 'income')->sum('amount'));
         $yields = $this->sumMoney((clone $query)->where('movement_type', 'yield')->sum('amount'));
@@ -230,7 +230,7 @@ class FinanceSummaryService
 
         $query = Movement::query()
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()]);
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()]);
 
         $income = $this->sumMoney((clone $query)->whereIn('movement_type', ['income', 'yield'])->sum('amount'));
         $expenses = $this->sumMoney((clone $query)->where('movement_type', 'expense')->sum('amount'));
@@ -549,7 +549,7 @@ class FinanceSummaryService
             ->where('user_id', $user->id)
             ->where('movement_type', 'income')
             ->where('is_rent', true)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->get();
 
         $rentalRows = RentalContract::with('person')
@@ -614,7 +614,7 @@ class FinanceSummaryService
         $dailyTotals = Movement::query()
             ->where('user_id', $user->id)
             ->whereIn('movement_type', ['income', 'yield'])
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->selectRaw('happened_on, SUM(amount) as total')
             ->groupBy('happened_on')
             ->pluck('total', 'happened_on');
@@ -644,7 +644,7 @@ class FinanceSummaryService
         $monthlyTotals = Movement::query()
             ->where('user_id', $user->id)
             ->whereIn('movement_type', ['income', 'yield'])
-            ->whereBetween('happened_on', [$yearStart->toDateString(), $yearEnd->toDateString()])
+            ->whereBetween('happened_on', [$yearStart->toDateString(), $yearEnd->copy()->endOfDay()->toDateTimeString()])
             ->get()
             ->groupBy(fn (Movement $movement) => $movement->happened_on->format('Y-m'))
             ->map(fn (Collection $rows) => $this->money($rows->sum(fn (Movement $movement) => (float) $movement->amount)));

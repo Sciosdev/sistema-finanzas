@@ -27,9 +27,18 @@
     </div>
 @endif
 
-<div class="row align-items-center mb-3">
+@php
+    $creditView = match (true) {
+        (bool) old('payment_correction_form') => 'corrections',
+        (bool) old('card_refund_form') => 'refunds',
+        $errors->has('manual.*'), old('amount_mode') !== null => 'new',
+        default => 'list',
+    };
+@endphp
+<div class="finance-credits" data-credit-default="{{ $creditView }}">
+<div class="row align-items-center mb-3 credit-heading">
     <div class="col-md-7">
-        <h4 class="mb-0 fw-semibold">Créditos manuales</h4>
+        <h1 class="h4 mb-0 fw-semibold">Créditos manuales</h1>
     </div>
     <div class="col-md-5 text-md-end mt-2 mt-md-0">
         <form method="POST" action="{{ route('finance.credits.recalculate-dates') }}" class="d-inline"
@@ -42,8 +51,8 @@
     </div>
 </div>
 
-<div class="row g-3 mb-3">
-    <div class="col-xl col-md-6">
+<div class="row g-3 mb-3 credit-overview" id="credit-overview">
+    <div class="col-xl col-md-6 credit-extra">
         <div class="card mb-0 h-100">
             <div class="card-body">
                 <p class="text-muted mb-1">Deuda total en créditos</p>
@@ -51,7 +60,7 @@
             </div>
         </div>
     </div>
-    <div class="col-xl col-md-6">
+    <div class="col-xl col-md-6 credit-extra">
         <div class="card mb-0 h-100">
             <div class="card-body">
                 <p class="text-muted mb-1">Pagado acumulado</p>
@@ -59,7 +68,7 @@
             </div>
         </div>
     </div>
-    <div class="col-xl col-md-6">
+    <div class="col-xl col-md-6 credit-extra">
         <div class="card mb-0 h-100">
             <div class="card-body">
                 <p class="text-muted mb-1">Pagado este mes</p>
@@ -67,7 +76,7 @@
             </div>
         </div>
     </div>
-    <div class="col-xl col-md-6">
+    <div class="col-xl col-md-6 credit-extra">
         <div class="card mb-0 h-100">
             <div class="card-body">
                 <p class="text-muted mb-1">Pendiente total</p>
@@ -75,7 +84,7 @@
             </div>
         </div>
     </div>
-    <div class="col-xl col-md-6">
+    <div class="col-xl col-md-6 credit-extra">
         <div class="card mb-0 h-100">
             <div class="card-body">
                 <p class="text-muted mb-1">Créditos activos</p>
@@ -83,7 +92,7 @@
             </div>
         </div>
     </div>
-    <div class="col-xl-6">
+    <div class="col-xl-6 credit-current">
         <div class="card mb-0 h-100">
             <div class="card-body d-flex align-items-center justify-content-between">
                 <div>
@@ -94,7 +103,7 @@
             </div>
         </div>
     </div>
-    <div class="col-xl-6">
+    <div class="col-xl-6 credit-next">
         <div class="card mb-0 h-100">
             <div class="card-body d-flex align-items-center justify-content-between">
                 <div>
@@ -106,7 +115,7 @@
         </div>
     </div>
     @if ($creditLineSummary['has_limits'] ?? false)
-        <div class="col-12">
+        <div class="col-12 credit-available">
             <div class="card mb-0 border border-success border-opacity-25">
                 <div class="card-body d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-2">
                     <div>
@@ -114,13 +123,13 @@
                         <h3 class="fw-semibold text-success mb-0">{{ $money($creditLineSummary['available']) }}</h3>
                     </div>
                     <div class="text-lg-end small text-muted">
-                        Límite total {{ $money($creditLineSummary['limit']) }} · Usado {{ $money($creditLineSummary['used']) }} · {{ $creditLineSummary['cards'] }} tarjeta(s) con límite
+                        Límite total {{ $money($creditLineSummary['limit']) }} · Usado {{ $money($creditLineSummary['used']) }} · {{ $creditLineSummary['cards'] }} {{ $creditLineSummary['cards'] === 1 ? 'tarjeta' : 'tarjetas' }} con límite
                     </div>
                 </div>
             </div>
         </div>
     @endif
-    <div class="col-12">
+    <div class="col-12 credit-extra credit-comparison">
         <div class="card mb-0 border border-info border-opacity-25">
             <div class="card-body">
                 <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-2 mb-3">
@@ -153,12 +162,25 @@
     </div>
 </div>
 
+<div class="credit-commands" hidden>
+    <nav aria-label="Secciones de créditos">
+        <a href="#mis-creditos" data-credit-view="list"><i data-lucide="layers"></i>Mis créditos</a>
+        @if ($creditorSummaries->isNotEmpty())
+            <a href="#por-acreedor" data-credit-view="creditors"><i data-lucide="wallet"></i>Por acreedor</a>
+        @endif
+        <a href="#nuevo-credito" data-credit-view="new"><i data-lucide="plus"></i>Nuevo crédito</a>
+        <a href="#card-refunds" data-credit-view="refunds"><i data-lucide="undo-2"></i>Devoluciones</a>
+        <a href="#payment-corrections" data-credit-view="corrections"><i data-lucide="list-checks"></i>Correcciones</a>
+    </nav>
+    <button type="button" class="btn" data-credit-more aria-expanded="false" aria-controls="credit-overview">Ver desglose</button>
+</div>
+
 @if ($creditorSummaries->isNotEmpty())
-    <div class="card">
+    <div class="card" id="por-acreedor" tabindex="-1">
         <div class="card-header d-flex flex-column flex-lg-row justify-content-between gap-2">
             <div>
                 <h4 class="card-title mb-1">A quién se le debe</h4>
-                <p class="text-muted mb-0">Presiona una caja para filtrar la lista y desplazarte a los créditos de ese acreedor/tarjeta.</p>
+                <p class="text-muted mb-0">Elige una tarjeta para ver sus créditos. Para pagar, selecciona la cuenta de origen y las cuotas.</p>
             </div>
             <span class="badge badge-soft-primary align-self-lg-center">Saldo pendiente real {{ $money($summary['pending'] ?? 0) }}</span>
         </div>
@@ -217,7 +239,8 @@
                                 method="POST"
                                 action="{{ route('finance.credits.creditors.pay-month') }}"
                                 class="mt-2"
-                                onsubmit="return confirm('¿Pagar {{ $money($creditor['current_due']) }} de {{ $creditor['name'] }} de este mes? Se crearán los movimientos y se marcarán las mensualidades como pagadas.');"
+                                data-confirm="¿Pagar {{ $money($creditor['current_due']) }} de {{ $creditor['name'] }} de este mes? Se crearán los movimientos y se marcarán las mensualidades como pagadas."
+                                        onsubmit="return confirm(this.dataset.confirm);"
                             >
                                 @csrf
                                 <input type="hidden" name="account_id" value="{{ $creditor['account_id'] ?? '' }}">
@@ -252,7 +275,7 @@
                 $selectionMonth = collect($creditor['pending_installments'])->contains('period_label', $currentMonthLabel)
                     ? $currentMonthLabel : $nextMonthLabel;
             @endphp
-            <div class="modal fade" id="pay-select-{{ $creditor['key'] }}" tabindex="-1" aria-hidden="true">
+            <div class="modal fade" id="pay-select-{{ $creditor['key'] }}" aria-labelledby="pay-select-title-{{ $creditor['key'] }}" tabindex="-1" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered modal-lg">
                     <div class="modal-content">
                         <form method="POST" action="{{ route('finance.credits.installments.pay-selected') }}"
@@ -262,7 +285,7 @@
                               onsubmit="return confirm('¿Pagar las mensualidades seleccionadas? Se crearán los movimientos y se marcarán como pagadas.');">
                             @csrf
                             <div class="modal-header">
-                                <h5 class="modal-title">Seleccionar y pagar · {{ $creditor['name'] }}</h5>
+                                <h5 class="modal-title" id="pay-select-title-{{ $creditor['key'] }}">Seleccionar y pagar · {{ $creditor['name'] }}</h5>
                                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                             </div>
                             <div class="modal-body">
@@ -270,7 +293,7 @@
                                 <label class="form-label small" for="pay-selected-month-{{ $creditor['key'] }}">Mes de las mensualidades</label>
                                 <select id="pay-selected-month-{{ $creditor['key'] }}" class="form-select form-select-sm mb-3" data-pay-select-month>
                                     @foreach ($paySelectionMonths as $month => $label)
-                                        <option value="{{ $month }}" @selected($selectionMonth === $month)>{{ $label }}</option>
+                                        <option value="{{ $month }}" @selected($selectionMonth === $month) label="{{ str_replace('Adelantar próximo mes', 'Adelantar', $label) }}">{{ $label }}</option>
                                     @endforeach
                                 </select>
                                 <label class="form-label small" for="pay-selected-account-{{ $creditor['key'] }}">Cuenta de donde salió</label>
@@ -281,7 +304,7 @@
                                 </select>
                                 <div class="input-group input-group-sm mb-3">
                                     <span class="input-group-text">Auto hasta $</span>
-                                    <input type="number" step="0.01" min="0" class="form-control" data-pay-select-target placeholder="Ej. 1500">
+                                    <input type="number" step="0.01" min="0" class="form-control" data-pay-select-target aria-label="Presupuesto para seleccionar cuotas" placeholder="Ej. 1500">
                                     <button type="button" class="btn btn-outline-primary" data-pay-select-auto>Auto-seleccionar</button>
                                 </div>
                                 <p class="text-muted small mb-2">Precarga las mensualidades por vencimiento más próximo sin pasarse del monto; luego puedes ajustarlas a mano.</p>
@@ -319,7 +342,7 @@
                                 </div>
                             </div>
                             <div class="modal-footer justify-content-between">
-                                <div>Seleccionado: <span class="fw-semibold" data-pay-select-total>$0.00</span> <span class="text-muted small">(<span data-pay-select-count>0</span> mensualidad(es))</span> · Te quedas con: <span class="fw-semibold" data-pay-select-remaining>$0.00</span></div>
+                                <div role="status" aria-atomic="true">Seleccionado: <span class="fw-semibold" data-pay-select-total>$0.00</span> <span class="text-muted small">(<span data-pay-select-count>0</span> mensualidad(es))</span> · Te quedas con: <span class="fw-semibold" data-pay-select-remaining>$0.00</span></div>
                                 <div class="d-flex gap-2">
                                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
                                     <button type="submit" class="btn btn-sm btn-primary" data-pay-select-submit disabled>Pagar seleccionadas</button>
@@ -333,57 +356,58 @@
     @endforeach
 @endif
 
-<div class="card">
-    <div class="card-header">
+<div class="card" id="nuevo-credito" tabindex="-1">
+    <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
         <h4 class="card-title mb-0">Nuevo crédito a meses</h4>
+        <a href="#carga-manual-creditos" class="credit-manual-shortcut" hidden>Definir fechas y montos por cuota</a>
     </div>
     <div class="card-body">
         <form method="POST" action="{{ route('finance.credits.store') }}" class="needs-validation" novalidate>
             @csrf
             <div class="row g-3">
                 <div class="col-md-2">
-                    <label class="form-label">Compra</label>
-                    <input type="date" name="purchase_date" class="form-control" value="{{ old('purchase_date', now()->toDateString()) }}" required>
+                    <label class="form-label" for="create-credit-purchase_date">Compra</label>
+                    <input id="create-credit-purchase_date" type="date" name="purchase_date" class="form-control" value="{{ old('purchase_date', now()->toDateString()) }}" required>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Concepto / que fue</label>
-                    <input type="text" name="name" class="form-control" value="{{ old('name') }}" placeholder="Amazon, mueble, PASE..." required>
+                    <label class="form-label" for="create-credit-name">Concepto / qué fue</label>
+                    <input id="create-credit-name" type="text" name="name" class="form-control" value="{{ old('name') }}" placeholder="Amazon, mueble, PASE..." required>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Capturar por</label>
-                    <select name="amount_mode" class="form-select">
+                    <label class="form-label" for="create-credit-amount_mode">Capturar por</label>
+                    <select id="create-credit-amount_mode" name="amount_mode" class="form-select">
                         <option value="total" @selected(old('amount_mode', 'total') === 'total')>Total</option>
                         <option value="monthly" @selected(old('amount_mode') === 'monthly')>Pago mensual</option>
                     </select>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Total crédito</label>
-                    <input type="number" name="total_amount" class="form-control" step="0.01" min="0.01" value="{{ old('total_amount') }}">
+                    <label class="form-label" for="create-credit-total_amount">Total crédito</label>
+                    <input id="create-credit-total_amount" type="number" name="total_amount" class="form-control" step="0.01" min="0.01" value="{{ old('total_amount') }}">
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Pago mensual</label>
-                    <input type="number" name="monthly_amount" class="form-control" step="0.01" min="0.01" value="{{ old('monthly_amount') }}">
+                    <label class="form-label" for="create-credit-monthly_amount">Pago mensual</label>
+                    <input id="create-credit-monthly_amount" type="number" name="monthly_amount" class="form-control" step="0.01" min="0.01" value="{{ old('monthly_amount') }}">
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Meses</label>
-                    <input type="number" name="months" class="form-control" min="1" max="60" value="{{ old('months', 1) }}" required>
+                    <label class="form-label" for="create-credit-months">Meses</label>
+                    <input id="create-credit-months" type="number" name="months" class="form-control" min="1" max="60" value="{{ old('months', 1) }}" required>
                 </div>
                 <div class="col-md-2 js-cycle-field">
-                    <label class="form-label">Primer mes</label>
-                    <input type="month" name="first_due_month" class="form-control" value="{{ old('first_due_month', now()->format('Y-m')) }}">
+                    <label class="form-label" for="create-credit-first_due_month">Primer mes</label>
+                    <input id="create-credit-first_due_month" type="month" name="first_due_month" class="form-control" value="{{ old('first_due_month', now()->format('Y-m')) }}">
                 </div>
                 <div class="col-md-2 js-cycle-field">
-                    <label class="form-label">Vence día</label>
-                    <input type="number" name="due_day" class="form-control" min="1" max="31" value="{{ old('due_day') }}">
+                    <label class="form-label" for="create-credit-due_day">Vence día</label>
+                    <input id="create-credit-due_day" type="number" name="due_day" class="form-control" min="1" max="31" value="{{ old('due_day') }}">
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Día previsto</label>
-                    <input type="number" name="planned_payment_day" class="form-control" min="1" max="31" value="{{ old('planned_payment_day') }}" placeholder="Opcional">
+                    <label class="form-label" for="create-credit-planned_payment_day">Día previsto</label>
+                    <input id="create-credit-planned_payment_day" type="number" name="planned_payment_day" class="form-control" min="1" max="31" value="{{ old('planned_payment_day') }}" placeholder="Opcional">
                     <small class="text-muted">Para planear el pago antes del vencimiento.</small>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Cuenta</label>
-                    <select name="account_id" class="form-select" data-credit-account>
+                    <label class="form-label" for="create-credit-account_id">Cuenta</label>
+                    <select id="create-credit-account_id" name="account_id" class="form-select" data-credit-account>
                         <option value="">-</option>
                         @foreach ($accounts as $account)
                             <option value="{{ $account->id }}"
@@ -398,8 +422,8 @@
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Categoría</label>
-                    <select name="category_id" class="form-select">
+                    <label class="form-label" for="create-credit-category_id">Categoría</label>
+                    <select id="create-credit-category_id" name="category_id" class="form-select">
                         <option value="">-</option>
                         @foreach ($categories as $category)
                             <option value="{{ $category->id }}" @selected((string) old('category_id') === (string) $category->id)>{{ $category->name }}</option>
@@ -407,8 +431,8 @@
                     </select>
                 </div>
                 <div class="col-md-12">
-                    <label class="form-label">Notas / identificación</label>
-                    <input type="text" name="notes" class="form-control" value="{{ old('notes') }}" placeholder="Tarjeta, folio, porque fue, quien lo debe pagar...">
+                    <label class="form-label" for="create-credit-notes">Notas / identificación</label>
+                    <input id="create-credit-notes" type="text" name="notes" class="form-control" value="{{ old('notes') }}" placeholder="Tarjeta, folio, porque fue, quien lo debe pagar...">
                 </div>
                 <div class="col-12 d-flex justify-content-end">
                     <button type="submit" class="btn btn-primary">
@@ -420,6 +444,7 @@
     </div>
 </div>
 
+<div id="mis-creditos" tabindex="-1">
 @if ($credits->isNotEmpty())
     <div class="card" id="credits-list-anchor">
         <div class="card-body d-flex flex-column gap-2">
@@ -429,7 +454,7 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-credit-status="paid">Pagados</button>
                 <button type="button" class="btn btn-sm btn-outline-warning" data-credit-status="current-month">Este mes</button>
                 <button type="button" class="btn btn-sm btn-outline-primary" data-credit-status="all">Todos</button>
-                <span class="ms-auto small text-muted" id="credits-filter-status">Mostrando {{ $credits->count() }} de {{ $credits->count() }} créditos</span>
+                <span class="ms-auto small text-muted" id="credits-filter-status" role="status">Mostrando {{ $credits->count() }} de {{ $credits->count() }} {{ $credits->count() === 1 ? 'crédito' : 'créditos' }}</span>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <span class="text-muted small me-1"><i data-lucide="wallet" class="me-1"></i>Acreedor:</span>
@@ -456,6 +481,7 @@
         <div class="card-body text-center text-muted py-4">Sin créditos</div>
     </div>
 @endforelse
+</div>
 
 @php
     $manualInstallmentRows = old('manual.installments', [
@@ -466,7 +492,7 @@
 @include('finance.credits.card-refunds')
 @include('finance.credits.payment-corrections')
 
-<div class="card mt-4" id="carga-manual-creditos">
+<div class="card mt-4" id="carga-manual-creditos" tabindex="-1">
     <div class="card-header d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
         <div>
             <h4 class="card-title mb-1">Carga manual de crédito</h4>
@@ -494,16 +520,16 @@
                 @csrf
                 <div class="row g-3">
                     <div class="col-md-2">
-                        <label class="form-label">Fecha del crédito</label>
-                        <input type="date" name="manual[purchase_date]" class="form-control" value="{{ old('manual.purchase_date', now()->toDateString()) }}" required>
+                        <label class="form-label" for="create-credit-manual-purchase_date">Fecha del crédito</label>
+                        <input id="create-credit-manual-purchase_date" type="date" name="manual[purchase_date]" class="form-control" value="{{ old('manual.purchase_date', now()->toDateString()) }}" required>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">Concepto / qué fue</label>
-                        <input type="text" name="manual[name]" class="form-control" value="{{ old('manual.name') }}" placeholder="Disposición de efectivo NU, compra, préstamo..." required>
+                        <label class="form-label" for="create-credit-manual-name">Concepto / qué fue</label>
+                        <input id="create-credit-manual-name" type="text" name="manual[name]" class="form-control" value="{{ old('manual.name') }}" placeholder="Disposición de efectivo NU, compra, préstamo..." required>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label">Cuenta / acreedor</label>
-                        <select name="manual[account_id]" class="form-select" required>
+                        <label class="form-label" for="create-credit-manual-account_id">Cuenta / acreedor</label>
+                        <select id="create-credit-manual-account_id" name="manual[account_id]" class="form-select" required>
                             <option value="">Selecciona una cuenta</option>
                             @foreach ($accounts as $account)
                                 <option value="{{ $account->id }}" @selected((string) old('manual.account_id') === (string) $account->id)>{{ $account->name }}</option>
@@ -511,8 +537,8 @@
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label">Categoría</label>
-                        <select name="manual[category_id]" class="form-select">
+                        <label class="form-label" for="create-credit-manual-category_id">Categoría</label>
+                        <select id="create-credit-manual-category_id" name="manual[category_id]" class="form-select">
                             <option value="">-</option>
                             @foreach ($categories as $category)
                                 <option value="{{ $category->id }}" @selected((string) old('manual.category_id') === (string) $category->id)>{{ $category->name }}</option>
@@ -520,8 +546,8 @@
                         </select>
                     </div>
                     <div class="col-12">
-                        <label class="form-label">Notas / identificación</label>
-                        <input type="text" name="manual[notes]" class="form-control" value="{{ old('manual.notes') }}" placeholder="Folio, motivo, capital recibido, intereses u otra referencia">
+                        <label class="form-label" for="create-credit-manual-notes">Notas / identificación</label>
+                        <input id="create-credit-manual-notes" type="text" name="manual[notes]" class="form-control" value="{{ old('manual.notes') }}" placeholder="Folio, motivo, capital recibido, intereses u otra referencia">
                     </div>
                 </div>
 
@@ -553,7 +579,7 @@
                                     <td>
                                         <input
                                             type="date"
-                                            name="manual[installments][{{ $index }}][due_date]"
+                                            aria-label="Fecha límite de la mensualidad" name="manual[installments][{{ $index }}][due_date]"
                                             class="form-control form-control-sm"
                                             value="{{ $row['due_date'] ?? '' }}"
                                             required
@@ -564,7 +590,7 @@
                                             <span class="input-group-text">$</span>
                                             <input
                                                 type="number"
-                                                name="manual[installments][{{ $index }}][amount]"
+                                                aria-label="Monto de la mensualidad" name="manual[installments][{{ $index }}][amount]"
                                                 class="form-control text-end"
                                                 step="0.01"
                                                 min="0.01"
@@ -578,7 +604,7 @@
                                     <td>
                                         <input
                                             type="text"
-                                            name="manual[installments][{{ $index }}][notes]"
+                                            aria-label="Notas de la mensualidad" name="manual[installments][{{ $index }}][notes]"
                                             class="form-control form-control-sm"
                                             value="{{ $row['notes'] ?? '' }}"
                                             placeholder="Opcional"
@@ -599,16 +625,16 @@
                     <tr data-manual-installment-row data-index="__INDEX__">
                         <td class="fw-semibold" data-manual-number></td>
                         <td>
-                            <input type="date" name="manual[installments][__INDEX__][due_date]" class="form-control form-control-sm" required>
+                            <input type="date" aria-label="Fecha límite de la mensualidad" name="manual[installments][__INDEX__][due_date]" class="form-control form-control-sm" required>
                         </td>
                         <td>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text">$</span>
-                                <input type="number" name="manual[installments][__INDEX__][amount]" class="form-control text-end" step="0.01" min="0.01" inputmode="decimal" required data-manual-amount>
+                                <input type="number" aria-label="Monto de la mensualidad" name="manual[installments][__INDEX__][amount]" class="form-control text-end" step="0.01" min="0.01" inputmode="decimal" required data-manual-amount>
                             </div>
                         </td>
                         <td>
-                            <input type="text" name="manual[installments][__INDEX__][notes]" class="form-control form-control-sm" placeholder="Opcional">
+                            <input type="text" aria-label="Notas de la mensualidad" name="manual[installments][__INDEX__][notes]" class="form-control form-control-sm" placeholder="Opcional">
                         </td>
                         <td class="text-end">
                             <button type="button" class="btn btn-sm btn-outline-danger" title="Quitar mensualidad" aria-label="Quitar mensualidad" data-manual-remove-installment>
@@ -632,6 +658,7 @@
             </form>
         </div>
     </div>
+</div>
 </div>
 @endsection
 
@@ -678,7 +705,9 @@
 
         function setActive(buttons, attr, value) {
             buttons.forEach(function (btn) {
-                btn.classList.toggle('active', btn.getAttribute(attr) === value);
+                var selected = btn.getAttribute(attr) === value;
+                btn.classList.toggle('active', selected);
+                btn.setAttribute('aria-pressed', selected);
             });
         }
 
@@ -694,7 +723,7 @@
             });
 
             if (status) {
-                status.textContent = 'Mostrando ' + shown + ' de ' + cards.length + ' créditos';
+                status.textContent = 'Mostrando ' + shown + ' de ' + cards.length + (cards.length === 1 ? ' crédito' : ' créditos');
             }
 
             setActive(statusButtons, 'data-credit-status', activeStatus);
@@ -716,7 +745,7 @@
                 // Los tiles de resumen están arriba; al elegir un acreedor
                 // llevamos la vista a la lista filtrada.
                 if (anchor) {
-                    anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    anchor.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
                 }
             });
         });

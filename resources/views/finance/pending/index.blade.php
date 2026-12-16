@@ -3,9 +3,10 @@
 @section('content')
 @include('finance.partials.flash')
 
-<div class="row align-items-center mb-3">
+<div class="finance-review finance-review-pending">
+<div class="row align-items-center mb-3 review-heading">
     <div class="col-md-8">
-        <h4 class="mb-0 fw-semibold">Pendientes por resolver</h4>
+        <h1 class="h4 mb-0 fw-semibold">Pendientes por resolver</h1>
         <div class="text-muted">Lo que está incompleto, vencido, sin ligar o con posible error. Esta pantalla solo detecta y te lleva a corregirlo a mano.</div>
     </div>
     <div class="col-md-4 text-md-end mt-3 mt-md-0">
@@ -16,43 +17,50 @@
 </div>
 
 @if ($summary['total'] === 0)
-    <div class="card border-0 bg-success-subtle">
+    <div class="card border-0 bg-success-subtle review-empty">
         <div class="card-body d-flex align-items-center gap-3">
             <i data-lucide="check-circle" class="text-success"></i>
             <div>
-                <h5 class="mb-0">Todo en orden</h5>
+                <h2 class="h5 mb-0">Todo en orden</h2>
                 <div class="text-muted">No se encontraron pendientes por resolver.</div>
             </div>
         </div>
     </div>
 @else
-    <div class="card mb-3">
+    <nav class="card mb-3 review-index" id="review-index" aria-label="Grupos de pendientes" tabindex="-1">
         <div class="card-body">
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="badge badge-soft-danger fs-13">Total: {{ $summary['total'] }}</span>
+            <div class="d-flex flex-wrap align-items-center gap-2 review-links">
+                <span class="badge badge-soft-danger fs-13 review-count">
+                    <span class="review-classic">Total:</span><span class="d-none review-extra">Pendientes</span>
+                    <span>{{ $summary['total'] }}</span>
+                </span>
                 @foreach ($groups as $group)
                     @if ($group['count'] > 0)
                         <a href="#group-{{ $group['key'] }}" class="badge badge-soft-warning fs-13 text-decoration-none">
-                            {{ $group['title'] }}: {{ $group['count'] }}
+                            <i data-lucide="{{ $group['icon'] }}" class="d-none review-extra"></i>
+                            <span>{{ $group['title'] }}<span class="review-classic">:</span></span> <span>{{ $group['count'] }}</span>
                         </a>
                     @endif
                 @endforeach
             </div>
         </div>
-    </div>
+    </nav>
 
     @foreach ($groups as $group)
         @if ($group['count'] > 0)
-            <div class="card mb-3" id="group-{{ $group['key'] }}">
+            <div class="card mb-3 review-group" id="group-{{ $group['key'] }}" tabindex="-1">
                 <div class="card-header d-flex align-items-center justify-content-between">
-                    <h5 class="card-title mb-0">
+                    <h2 class="h5 card-title mb-0">
                         <i data-lucide="{{ $group['icon'] }}" class="me-1"></i>{{ $group['title'] }}
-                    </h5>
+                    </h2>
                     <span class="badge badge-soft-secondary">{{ $group['count'] }}</span>
+                    <a href="#review-index" class="btn btn-sm btn-outline-secondary d-none review-extra" aria-label="Volver a los grupos de pendientes">
+                        <i data-lucide="arrow-up"></i>
+                    </a>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
+                        <table class="table table-hover align-middle mb-0 review-table" aria-label="{{ $group['title'] }}">
                             <thead>
                                 <tr>
                                     <th>Tipo</th>
@@ -65,22 +73,27 @@
                             </thead>
                             <tbody>
                                 @foreach ($group['items'] as $item)
-                                    <tr>
-                                        <td class="text-nowrap">{{ $item['tipo'] }}</td>
-                                        <td>{{ $item['descripcion'] }}</td>
-                                        <td class="text-end text-nowrap">
+                                    <tr class="review-case">
+                                        <td class="text-nowrap" data-review-label="Tipo">{{ $item['tipo'] }}</td>
+                                        <td data-review-label="Descripción">{{ $item['descripcion'] }}</td>
+                                        <td class="text-end text-nowrap" data-review-label="Monto">
                                             @if (! is_null($item['monto']))
                                                 ${{ number_format($item['monto'], 2) }}
                                             @else
                                                 <span class="text-muted">—</span>
                                             @endif
                                         </td>
-                                        <td class="text-nowrap">
+                                        <td class="text-nowrap" data-review-label="Fecha">
                                             {{ $item['fecha'] ? $item['fecha']->format('d/m/Y') : '—' }}
                                         </td>
-                                        <td><span class="badge badge-soft-warning">{{ $item['estado'] }}</span></td>
-                                        <td class="text-end text-nowrap">
-                                            <a href="{{ $item['url'] }}" class="btn btn-sm btn-outline-primary">
+                                        <td data-review-label="Estado"><span class="badge badge-soft-warning">{{ $item['estado'] }}</span></td>
+                                        <td class="text-end text-nowrap" data-review-label="Acciones">
+                                            @if ($group['key'] === 'san_juan_pending')
+                                                <a href="{{ $item['url'] }}" class="btn btn-sm btn-outline-secondary" aria-label="Ir a San Juan · {{ $item['descripcion'] }}">
+                                                    Ir a San Juan
+                                                </a>
+                                            @endif
+                                            <a href="{{ $item['detail_url'] ?? $item['url'] }}" class="btn btn-sm btn-outline-primary" aria-label="{{ $item['accion'] }} · {{ $item['descripcion'] }}">
                                                 {{ $item['accion'] }}
                                             </a>
                                         </td>
@@ -94,4 +107,5 @@
         @endif
     @endforeach
 @endif
+</div>
 @endsection

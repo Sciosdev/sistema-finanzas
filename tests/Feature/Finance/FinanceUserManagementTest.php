@@ -129,3 +129,26 @@ it('keeps public registration closed when disabled', function () {
 
     $this->get('/register')->assertNotFound();
 });
+
+it('reserves the configured owner address in both account creation forms', function (bool $public) {
+    config(['auth.registration_enabled' => true, 'finance.owner_email' => 'owner@example.com']);
+
+    if (! $public) {
+        $this->actingAs(ownerActing());
+    }
+
+    $before = User::count();
+    foreach (['Owner@Example.com', 'owner@example.com'] as $address) {
+        $this->post($public ? '/register' : route('finance.users.store'), [
+            'name' => 'Cuenta de prueba',
+            'email' => $address,
+            'password' => 'prueba-desechable',
+            'password_confirmation' => 'prueba-desechable',
+        ])->assertSessionHasErrors('email');
+        expect(User::count())->toBe($before);
+    }
+
+    if ($public) {
+        $this->assertGuest();
+    }
+})->with([true, false]);

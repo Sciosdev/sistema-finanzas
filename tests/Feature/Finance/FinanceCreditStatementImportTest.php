@@ -57,6 +57,76 @@ describe('bank statement closing date', function () {
         ];
     });
 
+    it('keeps the same installment in one cycle across credits, dashboard, planned flow and projection', function (bool $enabled) {
+        $this->withoutVite();
+        config()->set('finance.orbita_enabled', $enabled);
+        $this->travelTo(Carbon::parse('2031-12-20 12:00'));
+        $this->actingAs(User::where('email', config('finance.owner_email'))->sole());
+
+        // Dos compras por el mismo importe. Solo una cambia de corte, sin cargos adicionales.
+        $batch = $this->closing;
+        $batch['charges'] = $batch['next_cycle']['charges'] = [];
+        $batch['expected_balance_cents'] = $batch['next_cycle']['expected_balance_cents'] = 1425;
+        $id = $this->purchase->installments()->sole()->id;
+        $projection = fn () => $this->get(route('finance.projection.index', ['horizonte' => 15]))
+            ->assertOk()->viewData('projection');
+
+        $checkMonths = function (bool $moved) use ($enabled, $id, $projection) {
+            $december = $moved ? 14.25 : 28.5;
+            $january = $moved ? 14.25 : 0.0;
+            $creditPage = $this->get(route('finance.credits.index'))->assertOk();
+            if ($enabled) {
+                $creditPage->assertSee('data-appearance-choice="orbita"', false);
+            } else {
+                $creditPage->assertDontSee('data-appearance-choice="orbita"', false);
+            }
+            $credits = $creditPage->viewData('summary');
+            expect($credits['pending'])->toBe(28.5)
+                ->and($credits['current_month'])->toBe($december)
+                ->and($credits['next_month'])->toBe($january);
+
+            foreach (['2031-12' => $december, '2032-01' => $january] as $month => $amount) {
+                $summary = $this->get(route('finance.dashboard', ['month' => $month]))->assertOk()->viewData('summary');
+                $flow = $this->get(route('finance.planned.index', ['month' => $month]))->assertOk();
+                $expectedMonth = $moved ? '2032-01' : '2031-12';
+                expect($summary['pending_payments'])->toBe($amount)
+                    ->and($flow->viewData('paymentTotals')['pending'])->toBe($amount)
+                    ->and($flow->viewData('creditInstallments')->where('id', $id))->toHaveCount($month === $expectedMonth ? 1 : 0);
+            }
+            expect($projection()['summary']['total_installments'])->toBe($december);
+        };
+
+        $this->importer->run($batch, 'preview');
+        $checkMonths(false);
+        foreach (['apply', 'apply', 'verify'] as $mode) {
+            $this->importer->run($batch, $mode);
+            $checkMonths(true);
+            expect($this->purchase->fresh()->installments()->sole()->id)->toBe($id);
+            $this->assertDatabaseCount('finance_credit_purchases', 2);
+            $this->assertDatabaseCount('finance_credit_installments', 2);
+            $this->assertDatabaseCount('finance_movements', 0);
+        }
+
+        // El plan de enero también incluye la otra cuota de diciembre, ya vencida.
+        $this->travelTo(Carbon::parse('2032-01-17 12:00'));
+        $plan = $projection();
+        $days = collect($plan['days']);
+        $moved = $days->firstWhere('date', '2032-01-26')['installments'];
+        $overdue = $days->first()['installments'];
+        expect($plan['summary']['total_installments'])->toBe(28.5)
+            ->and($plan['summary']['overdue_payments_count'])->toBe(1)
+            ->and($plan['summary']['overdue_payments_total'])->toBe(14.25)
+            ->and($moved)->toHaveCount(1)
+            ->and($moved[0]['id'])->toBe($id)
+            ->and($moved[0]['is_overdue'])->toBeFalse()
+            ->and($moved[0]['amount'])->toBe(14.25)
+            ->and($overdue)->toHaveCount(1)
+            ->and($overdue[0]['amount'])->toBe(14.25)
+            ->and($overdue[0]['is_overdue'])->toBeTrue()
+            ->and($overdue[0]['id'])->not->toBe($id)
+            ->and($days->pluck('installments')->flatten(1)->where('id', $id))->toHaveCount(1);
+    })->with([false, true]);
+
     it('keeps the folio, installment, purchase date and evidence across two cycles and retries', function () {
         $original = $this->purchase->installments()->sole();
         $preview = $this->importer->run($this->closing, 'preview');

@@ -27,6 +27,8 @@ function fullValidProject(): array
         'vendor/autoload.php' => '<?php // autoload',
         'public/build/manifest.json' => '{}',
         'public/index.php' => '<?php // front controller',
+        'lang/es.json' => '{}',
+        'vendor/pestphp/pest/.temp/test-results' => 'test cache',
         '.env.example' => 'APP_ENV=local',
         '.env' => 'APP_KEY=base64:SECRETVALUE',
         'composer.json' => '{}',
@@ -126,6 +128,8 @@ it('includes the production artifacts', function () {
         ->toContain('artisan')
         ->toContain('app/Models/User.php')
         ->toContain('routes/web.php')
+        ->toContain('lang/es.json')
+        ->not->toContain('vendor/pestphp/pest/.temp/test-results')
         ->toContain('DEPLOY_HOSTGATOR.md');
 });
 

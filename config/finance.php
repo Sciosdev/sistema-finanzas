@@ -4,7 +4,13 @@ return [
     // Versión visible de la app (semver). Fuente única: se muestra en el menú
     // lateral y en el footer. SÚBELA en cada cambio que se despliegue para
     // confirmar a simple vista que el deploy llegó. Ver CLAUDE.md.
-    'version' => '2.24.0',
+    'version' => '2.24.3',
+
+    // Vista previa por pestaña. Fuera del laboratorio requiere activación explícita.
+    'orbita_enabled' => filter_var(
+        env('FINANCE_ORBITA_ENABLED', in_array(env('APP_ENV'), ['local', 'testing'], true)),
+        FILTER_VALIDATE_BOOLEAN
+    ),
 
     'external_backup_path' => env('FINANCE_EXTERNAL_BACKUP_PATH'),
 

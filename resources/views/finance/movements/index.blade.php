@@ -7,16 +7,20 @@
 
 @include('finance.partials.flash')
 
-<div class="row align-items-center mb-3">
-    <div class="col-12">
-        <h4 class="mb-0 fw-semibold">Movimientos</h4>
-    </div>
+<div class="finance-movements">
+<div class="ledger-heading mb-3">
+    <h1 class="h4 mb-0 fw-semibold">Movimientos</h1>
+    <nav aria-label="Secciones de movimientos" class="ledger-shortcuts" hidden>
+        <a class="btn btn-outline-primary" href="#historial"><i data-lucide="history"></i>Historial</a>
+        <a class="btn btn-primary" href="#nuevo-movimiento"><i data-lucide="plus"></i>Nuevo movimiento</a>
+    </nav>
 </div>
 
+<div class="ledger-entry">
 @include('finance.partials.money-overview')
 
 {{-- 1. Nuevo movimiento --}}
-<div class="card" id="nuevo-movimiento">
+<div class="card movement-capture" id="nuevo-movimiento">
     <div class="card-header">
         <h4 class="card-title mb-0">Nuevo movimiento</h4>
     </div>
@@ -25,21 +29,23 @@
     </div>
 </div>
 
+</div>
+
 {{-- 2. Filtros del historial --}}
-<div class="card">
+<div class="card movement-filters" id="historial">
     <div class="card-header">
         <h4 class="card-title mb-0">Filtros del historial</h4>
     </div>
     <div class="card-body">
-        <form method="GET" action="{{ route('finance.movements.index') }}" class="d-flex flex-wrap gap-2">
+        <form method="GET" action="{{ route('finance.movements.index') }}" class="d-flex flex-wrap gap-2" role="search" aria-label="Filtros de movimientos">
             <div class="input-group" style="max-width: 320px;">
                 <span class="input-group-text">
                     <i data-lucide="search"></i>
                 </span>
-                <input type="search" name="q" class="form-control" value="{{ request('q') }}" placeholder="Buscar movimiento...">
+                <input type="search" name="q" aria-label="Buscar movimiento" class="form-control" value="{{ request('q') }}" placeholder="Buscar movimiento...">
             </div>
-            <input type="month" name="month" class="form-control" style="max-width: 180px" value="{{ $monthValue }}">
-            <select name="type" class="form-select" style="max-width: 150px">
+            <input type="month" name="month" aria-label="Mes" class="form-control" style="max-width: 180px" value="{{ $monthValue }}">
+            <select name="type" aria-label="Tipo de movimiento" class="form-select" style="max-width: 150px">
                 <option value="">Todos</option>
                 <option value="income" @selected(request('type') === 'income')>Ingresos</option>
                 <option value="expense" @selected(request('type') === 'expense')>Egresos</option>
@@ -81,7 +87,7 @@
             <button class="btn btn-outline-primary" type="submit">
                 <i data-lucide="filter" class="me-1"></i>Filtrar
             </button>
-            <a class="btn btn-outline-info" href="{{ route('finance.movements.suggestions.index', request()->only(['month', 'type', 'q'])) }}" title="Sugerencias de clasificación">
+            <a class="btn btn-outline-info" href="{{ route('finance.movements.suggestions.index', request()->only(['month', 'type', 'q']) + ['history' => request()->only(['month', 'type', 'q', 'account_id', 'category_id', 'person_id', 'flag', 'per_page', 'page'])]) }}" title="Sugerencias de clasificación">
                 <i data-lucide="wand-2" class="me-1"></i>Sugerencias
             </a>
             @if (auth()->user()?->isFinanceOwner())
@@ -102,18 +108,18 @@
 </div>
 
 {{-- 3. Historial de movimientos --}}
-<div class="card">
+<div class="card movement-history">
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
         <h4 class="card-title mb-0">Historial</h4>
         <div class="d-flex flex-wrap align-items-center gap-2">
             @if (request()->filled('q'))
                 <span class="badge badge-soft-primary">Búsqueda: {{ request('q') }}</span>
             @endif
-            <span class="badge badge-soft-secondary">{{ $movements->total() }} movimientos</span>
+            <span class="badge badge-soft-secondary">{{ $movements->total() }} {{ $movements->total() === 1 ? 'movimiento' : 'movimientos' }}</span>
         </div>
     </div>
     <div class="card-body p-0">
-        <div class="px-3 py-2 border-bottom d-flex flex-wrap gap-4 small align-items-center">
+        <div class="px-3 py-2 border-bottom d-flex flex-wrap gap-4 small align-items-center movement-totals">
             <span class="text-muted">Totales del filtro:</span>
             <span>Ingresos <strong class="text-success">{{ $money($filterTotals['income']) }}</strong></span>
             <span>Egresos <strong class="text-danger">{{ $money($filterTotals['expense']) }}</strong></span>
@@ -155,7 +161,7 @@
                         @foreach ($dayMovements as $movement)
                         <tr>
                             <td>
-                                <input type="checkbox" name="ids[]" value="{{ $movement->id }}" form="bulk-movements-form" class="form-check-input bulk-row-check">
+                                <input type="checkbox" name="ids[]" value="{{ $movement->id }}" form="bulk-movements-form" aria-label="Seleccionar {{ $movement->description }}" class="form-check-input bulk-row-check">
                             </td>
                             <td>{{ $movement->happened_on->format('Y-m-d') }}</td>
                             <td>
@@ -177,13 +183,13 @@
                             <td class="text-end {{ $movement->movement_type === 'expense' ? 'text-danger' : 'text-success' }}">{{ $money($movement->amount) }}</td>
                             <td class="text-end">
                                 <div class="d-inline-flex align-items-center gap-2">
-                                    <a href="{{ route('finance.movements.edit', ['movement' => $movement, 'month' => $monthValue, 'return_to' => request()->fullUrl()]) }}" class="btn btn-sm btn-link text-primary p-0" title="Editar">
+                                    <a href="{{ route('finance.movements.edit', ['movement' => $movement, 'month' => $monthValue, 'return_to' => request()->fullUrlWithoutQuery(['capture'])]) }}" class="btn btn-sm btn-link text-primary p-0" title="Editar" aria-label="Editar {{ $movement->description }}">
                                         <i data-lucide="pencil"></i>
                                     </a>
                                     <form method="POST" action="{{ route('finance.movements.destroy', $movement) }}" onsubmit="return confirm('¿Eliminar este movimiento? Podrás deshacerlo durante 2 minutos.')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="Eliminar">
+                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="Eliminar" aria-label="Eliminar {{ $movement->description }}">
                                             <i data-lucide="trash-2"></i>
                                         </button>
                                     </form>
@@ -220,6 +226,11 @@
 
         {{-- Vista móvil: tarjetas apiladas en vez de tabla ancha. --}}
         <div class="d-md-none finance-mobile-list">
+            @if ($movements->isNotEmpty())
+                <label class="d-flex align-items-center gap-2 px-3 py-2">
+                    <input type="checkbox" id="bulk-select-mobile" class="form-check-input"> Seleccionar esta página
+                </label>
+            @endif
             @forelse ($movements->groupBy(fn ($movement) => $movement->happened_on->format('Y-m-d')) as $day => $dayMovements)
                 @php
                     $dayIncome = $dayMovements->whereIn('movement_type', ['income', 'yield'])->sum(fn ($m) => (float) $m->amount);
@@ -232,7 +243,7 @@
                 </div>
                 @foreach ($dayMovements as $movement)
                     <div class="finance-mobile-row d-flex align-items-start gap-2 px-3 py-2 border-bottom">
-                        <input type="checkbox" name="ids[]" value="{{ $movement->id }}" form="bulk-movements-form" class="form-check-input bulk-row-check mt-1">
+                        <input type="checkbox" name="ids[]" value="{{ $movement->id }}" form="bulk-movements-form" aria-label="Seleccionar {{ $movement->description }}" class="form-check-input bulk-row-check mt-1">
                         <div class="flex-grow-1" style="min-width: 0;">
                             <div class="d-flex justify-content-between gap-2">
                                 <span class="fw-semibold text-truncate">
@@ -251,13 +262,13 @@
                             </div>
                         </div>
                         <div class="d-flex flex-column align-items-center gap-2">
-                            <a href="{{ route('finance.movements.edit', ['movement' => $movement, 'month' => $monthValue, 'return_to' => request()->fullUrl()]) }}" class="btn btn-sm btn-link text-primary p-0" title="Editar">
+                            <a href="{{ route('finance.movements.edit', ['movement' => $movement, 'month' => $monthValue, 'return_to' => request()->fullUrlWithoutQuery(['capture'])]) }}" class="btn btn-sm btn-link text-primary p-0" title="Editar" aria-label="Editar {{ $movement->description }}">
                                 <i data-lucide="pencil"></i>
                             </a>
                             <form method="POST" action="{{ route('finance.movements.destroy', $movement) }}" onsubmit="return confirm('¿Eliminar este movimiento? Podrás deshacerlo durante 2 minutos.')">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="Eliminar">
+                                <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="Eliminar" aria-label="Eliminar {{ $movement->description }}">
                                     <i data-lucide="trash-2"></i>
                                 </button>
                             </form>
@@ -277,23 +288,23 @@
             {{ $movements->links() }}
         </div>
     @elseif ($movements->total() > 0)
-        <div class="card-footer text-muted small">
+        <div class="card-footer text-muted small single-page-count">
             Mostrando {{ $movements->firstItem() }} a {{ $movements->lastItem() }} de {{ $movements->total() }} movimientos
         </div>
     @endif
 </div>
 
 {{-- 5. Aplicar cambios masivos (debajo del historial) --}}
-<form id="bulk-movements-form" method="POST" action="{{ route('finance.movements.bulk-update') }}" onsubmit="return financeBulkConfirm(this);">
+<form id="bulk-movements-form" method="POST" action="{{ route('finance.movements.bulk-update') }}">
     @csrf
-    <input type="hidden" name="return_to" value="{{ request()->fullUrl() }}">
+    <input type="hidden" name="return_to" value="{{ request()->fullUrlWithoutQuery(['capture']) }}">
     <div class="card border-primary-subtle">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
             <h4 class="card-title mb-0">
                 <i data-lucide="list-checks" class="me-1"></i>Aplicar cambios masivos
             </h4>
             <span class="badge badge-soft-primary">
-                Seleccionados: <span id="bulk-selected-count">0</span>
+                Seleccionados: <span id="bulk-selected-count" aria-live="polite">0</span>
             </span>
         </div>
         <div class="card-body">
@@ -303,8 +314,8 @@
             </p>
             <div class="row g-2">
                 <div class="col-md-3">
-                    <label class="form-label small mb-1">Categoría</label>
-                    <select name="category_id" class="form-select form-select-sm">
+                    <label class="form-label small mb-1" for="bulk-category_id">Categoría</label>
+                    <select id="bulk-category_id" name="category_id" class="form-select form-select-sm">
                         <option value="">No cambiar</option>
                         @foreach ($categories as $category)
                             <option value="{{ $category->id }}">{{ $category->group ? $category->group . ' · ' : '' }}{{ $category->name }}</option>
@@ -312,8 +323,8 @@
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small mb-1">Persona</label>
-                    <select name="person_id" class="form-select form-select-sm">
+                    <label class="form-label small mb-1" for="bulk-person_id">Persona</label>
+                    <select id="bulk-person_id" name="person_id" class="form-select form-select-sm">
                         <option value="">No cambiar</option>
                         @foreach ($people as $person)
                             <option value="{{ $person->id }}">{{ $person->name }}</option>
@@ -321,8 +332,8 @@
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small mb-1">Cuenta</label>
-                    <select name="account_id" class="form-select form-select-sm">
+                    <label class="form-label small mb-1" for="bulk-account_id">Cuenta</label>
+                    <select id="bulk-account_id" name="account_id" class="form-select form-select-sm">
                         <option value="">No cambiar</option>
                         @foreach ($accounts as $account)
                             <option value="{{ $account->id }}">{{ $account->name }}</option>
@@ -330,8 +341,8 @@
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small mb-1">Tipo</label>
-                    <select name="movement_type" class="form-select form-select-sm">
+                    <label class="form-label small mb-1" for="bulk-movement_type">Tipo</label>
+                    <select id="bulk-movement_type" name="movement_type" class="form-select form-select-sm">
                         <option value="">No cambiar</option>
                         <option value="income">Ingreso</option>
                         <option value="expense">Egreso</option>
@@ -341,24 +352,24 @@
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small mb-1">Desconocido</label>
-                    <select name="is_unknown" class="form-select form-select-sm">
+                    <label class="form-label small mb-1" for="bulk-is_unknown">Desconocido</label>
+                    <select id="bulk-is_unknown" name="is_unknown" class="form-select form-select-sm">
                         <option value="">No cambiar</option>
                         <option value="1">Marcar como desconocido</option>
                         <option value="0">Quitar desconocido</option>
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small mb-1">San Juan</label>
-                    <select name="is_san_juan" class="form-select form-select-sm">
+                    <label class="form-label small mb-1" for="bulk-is_san_juan">San Juan</label>
+                    <select id="bulk-is_san_juan" name="is_san_juan" class="form-select form-select-sm">
                         <option value="">No cambiar</option>
                         <option value="1">Marcar San Juan</option>
                         <option value="0">Quitar San Juan</option>
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label small mb-1">Renta</label>
-                    <select name="is_rent" class="form-select form-select-sm">
+                    <label class="form-label small mb-1" for="bulk-is_rent">Renta</label>
+                    <select id="bulk-is_rent" name="is_rent" class="form-select form-select-sm">
                         <option value="">No cambiar</option>
                         <option value="1">Marcar renta</option>
                         <option value="0">Quitar renta</option>
@@ -373,61 +384,25 @@
         </div>
     </div>
 </form>
+</div>
 @endsection
 
 @section('scripts')
-<script>
-    (function () {
-        function rowChecks() {
-            return Array.prototype.slice.call(document.querySelectorAll('.bulk-row-check'));
-        }
-
-        function refreshCount() {
-            var counter = document.getElementById('bulk-selected-count');
-            if (counter) {
-                counter.textContent = rowChecks().filter(function (c) { return c.checked; }).length;
-            }
-        }
-
-        var selectAllToggles = Array.prototype.slice.call(document.querySelectorAll('#bulk-select-all, #bulk-select-all-bottom'));
-        selectAllToggles.forEach(function (toggle) {
-            toggle.addEventListener('change', function () {
-                rowChecks().forEach(function (c) { c.checked = toggle.checked; });
-                selectAllToggles.forEach(function (other) { other.checked = toggle.checked; });
-                refreshCount();
-            });
-        });
-
-        document.addEventListener('change', function (e) {
-            if (e.target && e.target.classList && e.target.classList.contains('bulk-row-check')) {
-                refreshCount();
-            }
-        });
-
-        refreshCount();
-    })();
-
-    window.financeBulkConfirm = function () {
-        var checked = document.querySelectorAll('.bulk-row-check:checked').length;
-        if (checked === 0) {
-            alert('Selecciona al menos un movimiento.');
-            return false;
-        }
-        return confirm('Se aplicarán los cambios a ' + checked + ' movimiento(s) seleccionados. ¿Continuar?');
-    };
-
 @if (request()->boolean('capture'))
+<script>
     // Captura rápida (barra inferior móvil): enfoca el monto y baja al formulario.
-    document.addEventListener('DOMContentLoaded', function () {
-        var card = document.getElementById('nuevo-movimiento');
-        var amount = document.querySelector('[data-movement-form] [name="amount"]');
-        if (card) {
-            card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-        if (amount) {
-            amount.focus();
-        }
-    });
-@endif
+    // El navegador puede aplicar el fragmento después de DOMContentLoaded.
+    window.addEventListener('load', function () {
+        requestAnimationFrame(function () {
+            const card = document.getElementById('nuevo-movimiento');
+            const amount = card?.querySelector('[data-movement-form] [name="amount"]');
+            if (!amount || (document.activeElement !== document.body && document.activeElement !== card)) return;
+
+            const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            card.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
+            amount.focus({ preventScroll: true });
+        });
+    }, { once: true });
 </script>
+@endif
 @endsection

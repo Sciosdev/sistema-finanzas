@@ -1,0 +1,183 @@
+/* Apex recalcula el lienzo después del cambio de diseño. El ancho anterior no debe empujar la página. */
+.finance-reports .apex-charts {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+
+/* Deriva tipografía y controles de finance-appearance. Ambas rutas de Apex usan este mismo DOM. */
+html[data-finance-appearance="orbita"] .finance-reports {
+    container: report / inline-size;
+    font-variant-numeric: tabular-nums;
+    .report-extra[hidden] { display: block !important; }
+    .report-heading { margin-inline: 0; align-items: end !important; row-gap: 1rem; }
+    .report-heading > div { width: 100%; padding: 0; }
+    .report-heading h1 { color: var(--ob-ink); font-size: clamp(1.9rem, 3vw, 2.55rem); font-weight: 520 !important; line-height: 1.12; letter-spacing: -.046em; }
+    .report-heading p { margin-top: .42rem; }
+    .report-filters {
+        display: grid !important;
+        grid-template-columns: minmax(10rem, 1fr) 6rem minmax(10rem, 1.45fr) auto auto auto;
+        align-items: end;
+        row-gap: .3rem !important;
+        label { font-size: .82rem; color: var(--ob-muted); font-weight: 530; }
+        :is(input, select) { max-width: 100% !important; min-width: 0; width: 100%; }
+        :is(input, select, .btn) { grid-row: 2; }
+        .btn { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; padding-inline: 1rem; }
+    }
+    .report-totals {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: .9rem;
+        margin: 1.3rem 0;
+        > div { width: auto; padding: 0; margin: 0; }
+        .card-body { padding: clamp(.95rem, 2cqi, 1.4rem); }
+        p { font-weight: 530; }
+        p .report-extra[hidden] { display: inline !important; }
+        h4 { font-size: clamp(1.24rem, 2.55cqi, 2rem); letter-spacing: -.045em; font-weight: 530 !important; overflow-wrap: anywhere; }
+        h4.text-success { color: var(--ob-ink) !important; }
+    }
+    .report-net {
+        order: -1;
+        .card { background: var(--ob-panel); overflow: hidden; }
+        .card::after {
+            content: "";
+            position: absolute;
+            right: -75px;
+            top: -105px;
+            width: 170px;
+            height: 170px;
+            border: 1px solid #fff2;
+            border-radius: 50%;
+            box-shadow: 0 0 0 15px #ffffff08, 0 0 0 30px #ffffff05;
+            pointer-events: none;
+        }
+        .card .card-body :is(h4, p) { color: #fff !important; }
+        p::before { content: ""; display: inline-block; width: .55rem; aspect-ratio: 1; border-radius: 50%; background: var(--ob-accent); margin-right: .55rem; vertical-align: .08em; }
+    }
+    .text-danger { color: var(--ob-danger) !important; }
+    .table .text-success { color: var(--ob-ink) !important; }
+    .report-links[hidden] {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 1.2rem;
+        margin-block: 0 1rem;
+        border-bottom: 1px solid var(--ob-stroke);
+        a { padding-block: .85rem; }
+        a:last-child { margin-left: auto; }
+    }
+    .report-drill { margin-top: .6rem; width: fit-content; }
+    :is(.report-links a, .report-drill, .report-filter-note a) {
+        font-weight: 560;
+        color: var(--ob-ink);
+        text-underline-offset: .22em;
+        svg { width: 1em; height: 1em; }
+        &:hover, &:focus-visible { text-decoration: underline; }
+    }
+    .report-filter-note { color: var(--ob-muted); }
+    .report-filter-note a { text-decoration: underline; }
+    :is([id^="report-"], .report-values, summary) { scroll-margin-top: 6rem; }
+    .card-title { font-size: 1.16rem; font-weight: 550; text-wrap: balance; }
+    .card-header { flex-wrap: wrap; }
+    .card-header:has(p, .report-drill) { display: block; }
+    .card-header p { margin-top: .35rem; }
+    .report-credit { border-color: var(--ob-stroke) !important; }
+    .report-credit .row { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .report-credit .row > div { width: auto; }
+    .report-credit .small.text-center { font-size: .9rem; font-weight: 560; }
+    .card .table-responsive { max-width: 100%; overscroll-behavior-x: contain; scrollbar-width: thin; }
+    .table { font-size: .87rem; }
+    .table thead th { background: var(--ob-inset); position: sticky; top: 0; z-index: 1; }
+    .table :is(td, th) { padding: .85rem .8rem; }
+    .table .text-end { white-space: nowrap; }
+    .report-values {
+        border-top: 1px solid var(--ob-stroke);
+        margin-top: .3rem;
+        summary { padding-top: .9rem; min-height: 44px; cursor: pointer; font-weight: 550; }
+        summary::marker { color: var(--ob-muted); }
+        dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding-block: .4rem; }
+        dt { font-weight: 450; color: var(--ob-muted); overflow-wrap: anywhere; }
+        dd { font-weight: 570; margin: 0; }
+    }
+    .apex-charts {
+        min-width: 0;
+        container: chart / inline-size;
+        &[id*="-bar"] .apexcharts-xaxis-texts-g text:nth-child(even) { visibility: hidden; }
+        /* Apex fija relleno y fuente en línea. Al alternar tema no se recrea la serie. */
+        :is(text, .apexcharts-legend-text, .apexcharts-tooltip, .apexcharts-tooltip *) { font-family: var(--ob-font) !important; }
+        text:not(.apexcharts-datalabel, .apexcharts-pie-label) { fill: var(--ob-muted) !important; }
+        .apexcharts-legend-text { color: var(--ob-ink) !important; }
+        .apexcharts-legend-series { max-width: 100%; overflow-wrap: anywhere; }
+        :is(.apexcharts-datalabel, .apexcharts-pie-label) { fill: #fff !important; paint-order: stroke; stroke: #161719; stroke-width: 3px; stroke-linejoin: round; filter: none; }
+        .apexcharts-gridline { stroke: var(--ob-stroke); }
+        .apexcharts-pie-area { stroke: var(--ob-paper); }
+        :is(.apexcharts-tooltip, .apexcharts-tooltip-title, .apexcharts-xaxistooltip, .apexcharts-yaxistooltip) {
+            background: var(--ob-paper) !important;
+            border-color: var(--ob-stroke) !important;
+            color: var(--ob-ink) !important;
+            box-shadow: var(--ob-shadow);
+            max-width: 100%;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+        .apexcharts-tooltip-title { background: var(--ob-inset) !important; }
+        .apexcharts-tooltip-series-group { background: var(--ob-paper) !important; }
+        .apexcharts-tooltip :is(.apexcharts-tooltip-series-group, .apexcharts-tooltip-text, .apexcharts-tooltip-text *) {
+            color: var(--ob-ink) !important;
+            text-shadow: none;
+        }
+    }
+    .apex-charts:has(svg.apexcharts-svg):not(:has(.apexcharts-legend-text)) + .report-legend[hidden] {
+        display: flex !important;
+        justify-content: center;
+        flex-wrap: wrap;
+        padding: 0;
+        margin: .2rem 0 .8rem;
+        gap: .3rem .8rem;
+        color: var(--ob-ink);
+        font-size: 13px;
+        list-style: none;
+        li { overflow-wrap: anywhere; }
+        span { display: inline-block; width: .78em; height: .78em; margin-right: .3em; border-radius: 50%; }
+    }
+    @container chart (max-width: 390px) {
+        [id*="-bar"] .apexcharts-xaxis-texts-g text:not(:nth-child(4n+1)) { visibility: hidden; }
+    }
+    @container report (max-width: 960px) {
+        .report-filters {
+            grid-template-columns: minmax(10rem,1fr) 6rem minmax(10rem,1fr) auto;
+            a.btn { grid-row: 3; margin-top: .35rem; }
+            a.btn:last-child { grid-column: 2 / span 2; justify-self: start; }
+        }
+        .report-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+        .report-totals h4 { font-size: clamp(1.15rem, 4.9cqi, 1.65rem); }
+        .report-links[hidden] { column-gap: .85rem; }
+        .report-links[hidden] a:last-child { margin-left: 0; }
+    }
+    @container report (max-width: 690px) {
+        .report-filters {
+            grid-template-columns: minmax(0, 1fr) minmax(7rem, 35%);
+            [for="reports-category_id"] { grid-row: 3; margin-top: .5rem; grid-column: 1 / -1; }
+            select.form-select, button.btn { grid-row: 4; }
+            a.btn, a.btn:last-child { grid-row: 5; grid-column: auto; justify-self: stretch; padding-inline: .45rem; }
+            input { padding-inline: .6rem; }
+            .report-export-label { display: none; }
+        }
+        .report-credit .row { grid-template-columns: minmax(0,1fr); }
+        .report-totals p, .report-links a { font-size: .84rem; }
+        .card-header, .card-body { padding: 1rem; }
+        .report-links[hidden] { column-gap: 1rem; }
+        .report-links[hidden] a { padding-block: .76rem; }
+        .report-totals { margin-top: 1rem; margin-bottom: .5rem; }
+    }
+    @container report (max-width: 320px) {
+        .report-filters {
+            grid-template-columns: minmax(0, 1fr) 5.6rem;
+            select.form-select, button.btn { grid-row: auto; grid-column: 1 / -1; }
+            a.btn, a.btn:last-child { grid-row: 6; }
+        }
+        .report-totals { grid-template-columns: minmax(0, 1fr); }
+        .report-totals .card-body { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem; }
+    }
+}

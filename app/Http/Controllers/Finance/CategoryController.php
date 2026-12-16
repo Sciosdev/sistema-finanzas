@@ -8,6 +8,7 @@ use App\Models\Finance\CreditPurchase;
 use App\Models\Finance\ExpectedIncome;
 use App\Models\Finance\Movement;
 use App\Models\Finance\PlannedPayment;
+use App\Models\Finance\SpendingLimit;
 use App\Services\Finance\FinanceCatalogService;
 use App\Services\Finance\FinanceDeletionSnapshotService;
 use Illuminate\Http\Request;
@@ -324,6 +325,10 @@ class CategoryController extends Controller
                 ->whereIn('category_id', $sourceIds)
                 ->update(['category_id' => $category->id]);
 
+            SpendingLimit::where('user_id', $user->id)
+                ->whereIn('category_id', $sourceIds)
+                ->update(['category_id' => $category->id]);
+
             $category->update([
                 'is_active' => true,
                 'keywords' => collect([$category->keywords])
@@ -345,7 +350,8 @@ class CategoryController extends Controller
         return Movement::where('category_id', $category->id)->exists()
             || PlannedPayment::where('category_id', $category->id)->exists()
             || ExpectedIncome::where('category_id', $category->id)->exists()
-            || CreditPurchase::where('category_id', $category->id)->exists();
+            || CreditPurchase::where('category_id', $category->id)->exists()
+            || SpendingLimit::where('category_id', $category->id)->exists();
     }
 
     private function categoryGroups(Collection $categories): Collection

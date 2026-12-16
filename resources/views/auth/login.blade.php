@@ -1,8 +1,45 @@
 @extends('layouts.auth', ['title' => 'Iniciar sesión'])
 
 @section('content')
-<div class="col-xl-5 col-lg-6 col-md-8">
+<div class="col-xl-5 col-lg-6 col-md-8 finance-login">
      <div class="card auth-card border-0 shadow-lg">
+          @if (config('finance.orbita_enabled'))
+               <div class="finance-login-art" hidden>
+                    <a class="finance-login-brand" href="{{ route('finance.dashboard') }}">
+                         @include('layouts.partials.orbita-mark')
+                         Finanzas
+                    </a>
+                    <svg class="finance-planet" viewBox="0 0 440 390" fill="none" aria-hidden="true">
+                         <defs>
+                              <radialGradient id="planet-light" cx=".26" cy=".16" r=".88">
+                                   <stop stop-color="#f0f1f2"/>
+                                   <stop offset=".48" stop-color="#94979d"/>
+                                   <stop offset=".83" stop-color="#393c42"/>
+                                   <stop offset="1" stop-color="#202226"/>
+                              </radialGradient>
+                              <clipPath id="planet-edge"><circle r="116"/></clipPath>
+                         </defs>
+                         <g transform="translate(220 195) rotate(-24)">
+                              <g stroke="#fff" stroke-opacity=".22">
+                                   <circle r="162" stroke-dasharray="2 6"/>
+                                   <circle r="144"/>
+                                   <ellipse rx="226" ry="65"/>
+                              </g>
+                              <circle r="116" fill="url(#planet-light)"/>
+                              <g clip-path="url(#planet-edge)" stroke="#191b20" stroke-width="1.4">
+                                   @for ($i = -28; $i <= 28; $i++)
+                                        <path d="M-118 {{ $i * 4.4 }} q118 66 236 0"/>
+                                   @endfor
+                              </g>
+                              <path d="M-226 0a226 65 0 0 0 452 0" stroke="#fafafa" stroke-width="1.8"/>
+                              <circle cx="164" cy="44.7" r="9" fill="var(--ob-accent)"/>
+                              <circle cy="-144" r="4" fill="#fafafa"/>
+                              <circle cx="-144" r="3" fill="#fafafa"/>
+                         </g>
+                    </svg>
+                    <span><i data-lucide="lock-keyhole"></i> Acceso privado</span>
+               </div>
+          @endif
           <div class="card-body">
                <div class="p-3 p-md-4">
                     <div class="mx-auto mb-4 auth-logo text-center">
@@ -24,7 +61,7 @@
                               @csrf
 
                               @if ($errors->any())
-                                   <div class="alert alert-danger" role="alert">
+                                   <div class="alert alert-danger" role="alert" id="login-errors">
                                         <strong>No pudimos iniciar sesión.</strong>
                                         <ul class="mb-0 ps-3">
                                              @foreach ($errors->all() as $error)
@@ -37,9 +74,9 @@
                               <div class="mb-4">
                                    <label class="form-label" for="emailaddress">Correo</label>
                                    <div class="position-relative w-100">
-                                        <input class="form-control form-control-lg rounded @error('email') is-invalid @enderror" type="email" name="email" id="emailaddress" value="{{ old('email') }}" required autofocus autocomplete="email" placeholder="tu@correo.com">
+                                        <input class="form-control form-control-lg rounded pe-5 @error('email') is-invalid @enderror" type="email" name="email" id="emailaddress" @error('email') aria-invalid="true" aria-describedby="login-errors" @enderror value="{{ old('email') }}" required autofocus autocomplete="email" placeholder="tu@correo.com">
                                         <p class="text-muted p-0 position-absolute end-0 top-50 border-0 fs-4 translate-middle-y me-2 mb-0">
-                                             <iconify-icon class="fs-20 mt-1 text-muted" icon="solar:letter-bold-duotone"></iconify-icon>
+                                             <i data-lucide="mail" aria-hidden="true"></i>
                                         </p>
                                    </div>
                               </div>
@@ -47,9 +84,10 @@
                               <div class="mb-4">
                                    <label class="form-label" for="password">Contraseña</label>
                                    <div class="position-relative w-100">
-                                        <input class="form-control form-control-lg rounded pe-5 @error('password') is-invalid @enderror" type="password" required id="password" name="password" autocomplete="current-password" placeholder="Tu contraseña">
+                                        <input class="form-control form-control-lg rounded pe-5 @error('password') is-invalid @enderror" type="password" required id="password" name="password" @error('password') aria-invalid="true" aria-describedby="login-errors" @enderror autocomplete="current-password" placeholder="Tu contraseña">
                                         <button class="btn text-muted p-0 position-absolute end-0 top-50 border-0 fs-4 translate-middle-y me-2" type="button" id="toggle-password" aria-label="Mostrar contraseña" aria-pressed="false">
-                                             <iconify-icon class="fs-20 mt-1 text-muted" icon="solar:eye-bold-duotone"></iconify-icon>
+                                             <i data-lucide="eye" aria-hidden="true"></i>
+                                             <i data-lucide="eye-off" class="d-none" aria-hidden="true"></i>
                                         </button>
                                    </div>
                               </div>
@@ -92,9 +130,8 @@
                password.type = showing ? 'password' : 'text';
                toggle.setAttribute('aria-pressed', showing ? 'false' : 'true');
                toggle.setAttribute('aria-label', showing ? 'Mostrar contraseña' : 'Ocultar contraseña');
-               toggle.innerHTML = showing
-                    ? '<iconify-icon class="fs-20 mt-1 text-muted" icon="solar:eye-bold-duotone"></iconify-icon>'
-                    : '<iconify-icon class="fs-20 mt-1 text-muted" icon="solar:eye-closed-bold-duotone"></iconify-icon>';
+               toggle.firstElementChild.classList.toggle('d-none', !showing);
+               toggle.lastElementChild.classList.toggle('d-none', showing);
           });
      });
 </script>

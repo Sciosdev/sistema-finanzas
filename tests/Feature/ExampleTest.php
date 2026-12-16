@@ -901,7 +901,9 @@ it('shows planned flow totals for the selected month', function () {
         ->assertSee('$500.00')
         ->assertSee('Pendiente por pagar')
         ->assertSee('$700.00')
-        ->assertSee('Obligaciones no pagadas / pendientes de decisión')
+        ->assertSee('Omitido este mes')
+        ->assertViewHas('paymentTotals', fn ($totals) => $totals['total'] == 1200
+            && $totals['paid'] == 500 && $totals['pending'] == 700 && $totals['skipped'] == 100)
         ->assertSee('$100.00');
 });
 
@@ -1414,9 +1416,9 @@ it('shows credit installment actions in a modal instead of loose table controls'
         ->assertOk()
         ->assertSee('Laptop')
         ->assertSee('Acciones de mensualidad')
-        ->assertSee('Marcar como pagado')
-        ->assertSee('Ya lo capture como gasto')
-        ->assertSee('Administrar credito')
+        ->assertSee('Pagar en Créditos')
+        ->assertSee('href="'.route('finance.credits.index').'#credit-'.$credit->id.'"', false)
+        ->assertDontSee('Ya lo capture como gasto')
         ->assertDontSee('form-control form-control-sm mb-1', false)
         ->assertDontSee('title="Ya lo capture como gasto"', false);
 });

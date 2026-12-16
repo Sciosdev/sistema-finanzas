@@ -9,15 +9,20 @@
 
 @include('finance.partials.flash')
 
-<div class="row align-items-center mb-3">
+<section class="finance-reports" aria-labelledby="report-title">
+<div class="report-heading row align-items-center mb-3">
     <div class="col-md-6">
-        <h4 class="mb-0 fw-semibold">Reportes financieros</h4>
+        <h1 class="h4 mb-0 fw-semibold" id="report-title">Reportes financieros</h1>
+        <p class="report-extra text-muted mb-0" hidden>{{ ucfirst(\Carbon\Carbon::createFromFormat('!Y-m', $monthValue)->locale('es')->translatedFormat('F Y')) }} · Cifras en MXN</p>
     </div>
     <div class="col-md-6">
-        <form method="GET" action="{{ route('finance.reports.index') }}" class="d-flex justify-content-md-end gap-2 flex-wrap">
-            <input type="month" name="month" class="form-control" style="max-width: 180px" value="{{ $monthValue }}">
-            <input type="number" name="year" class="form-control" style="max-width: 120px" min="2000" max="2100" value="{{ $yearValue }}">
-            <select name="category_id" class="form-select" style="max-width: 230px">
+        <form method="GET" action="{{ route('finance.reports.index') }}" class="report-filters d-flex justify-content-md-end gap-2 flex-wrap">
+            <label for="reports-month" class="report-extra" hidden>Mes</label>
+            <input type="month" id="reports-month" aria-label="Mes" name="month" class="form-control" style="max-width: 180px" value="{{ $monthValue }}">
+            <label for="reports-year" class="report-extra" hidden>Año</label>
+            <input type="number" id="reports-year" aria-label="Año" name="year" class="form-control" style="max-width: 120px" min="2000" max="2100" value="{{ $yearValue }}">
+            <label for="reports-category_id" class="report-extra" hidden>Categoría de egresos</label>
+            <select id="reports-category_id" aria-label="Categoría de egresos" name="category_id" class="form-select" style="max-width: 230px">
                 <option value="">Todas las categorías</option>
                 @foreach ($expenseCategoryRows as $row)
                     @if ($row['category_id'])
@@ -27,22 +32,22 @@
                     @endif
                 @endforeach
             </select>
-            <button class="btn btn-outline-primary" type="submit">
+            <button class="btn btn-outline-primary" data-ob-action="primary" type="submit">
                 <i data-lucide="calendar-search" class="me-1"></i>Ver
             </button>
             @if (auth()->user()?->isFinanceOwner())
-            <a class="btn btn-outline-success" href="{{ route('finance.reports.export', request()->only(['month', 'year', 'category_id']) + ['format' => 'xlsx']) }}">
+            <a class="btn btn-outline-success" data-ob-action="secondary" href="{{ route('finance.reports.export', request()->only(['month', 'year', 'category_id']) + ['format' => 'xlsx']) }}">
                 <i data-lucide="file-spreadsheet" class="me-1"></i>Excel
             </a>
-            <a class="btn btn-outline-success" href="{{ route('finance.reports.export', request()->only(['month', 'year', 'category_id']) + ['format' => 'csv']) }}">
-                <i data-lucide="download" class="me-1"></i>Exportar CSV
+            <a class="btn btn-outline-success" data-ob-action="secondary" aria-label="Exportar CSV" href="{{ route('finance.reports.export', request()->only(['month', 'year', 'category_id']) + ['format' => 'csv']) }}">
+                <i data-lucide="download" class="me-1"></i><span><span class="report-export-label">Exportar </span>CSV</span>
             </a>
             @endif
         </form>
     </div>
 </div>
 
-<div class="row g-3 mb-3">
+<div class="report-totals row g-3 mb-3">
     <div class="col-xl-3 col-md-6">
         <div class="card mb-0 h-100">
             <div class="card-body">
@@ -59,7 +64,7 @@
             </div>
         </div>
     </div>
-    <div class="col-xl-3 col-md-6">
+    <div class="report-net col-xl-3 col-md-6">
         <div class="card mb-0 h-100">
             <div class="card-body">
                 <p class="text-muted mb-1">Utilidad del mes</p>
@@ -70,33 +75,49 @@
     <div class="col-xl-3 col-md-6">
         <div class="card mb-0 h-100">
             <div class="card-body">
-                <p class="text-muted mb-1">Utilidad anual</p>
+                <p class="text-muted mb-1">Utilidad anual <span class="report-extra" hidden>· {{ $yearValue }}</span></p>
                 <h4 class="fw-semibold {{ $netClass($yearTotals['net']) }} mb-0">{{ $money($yearTotals['net']) }}</h4>
             </div>
         </div>
     </div>
 </div>
 
+<nav class="report-extra report-links" aria-label="Secciones del reporte" hidden>
+    <a href="#report-graphs">Gráficas</a>
+    <a href="#report-credits">Créditos</a>
+    <a href="#report-expenses">Gastos</a>
+    <a href="#report-concepts">Conceptos</a>
+    <a href="#report-periods">Periodos</a>
+    <a href="{{ route('finance.movements.index', ['month' => $monthValue]) }}">Movimientos del mes <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+</nav>
+@if ($selectedCategory)
+    <p class="report-extra report-filter-note" hidden>
+        <strong>{{ $selectedCategory->name }}</strong> · El filtro se aplica al <a href="#report-concepts">detalle por concepto</a> y a las descargas. Los totales son del mes completo.
+    </p>
+@endif
+
 <script type="application/json" id="finance-report-chart-data">{!! json_encode($reportChartData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) !!}</script>
 
-<div class="row g-3 mb-3">
+<div id="report-graphs" tabindex="-1" class="row g-3 mb-3">
     <div class="col-xl-4 col-lg-6">
         <div class="card h-100">
             <div class="card-header">
-                <h4 class="card-title mb-0">Distribucion real del mes</h4>
+                <h4 class="card-title mb-0">Distribución real del mes</h4>
             </div>
             <div class="card-body">
                 <div id="reports-real-distribution-donut" class="apex-charts" style="min-height: 280px;"></div>
+                @include('finance.reports.chart-values', ['donut' => true, 'chart' => $reportChartData['realDistribution'] ?? [], 'title' => 'Distribución real del mes'])
             </div>
         </div>
     </div>
     <div class="col-xl-4 col-lg-6">
         <div class="card h-100">
             <div class="card-header">
-                <h4 class="card-title mb-0">Egresos por categoria</h4>
+                <h4 class="card-title mb-0">Egresos por categoría</h4>
             </div>
             <div class="card-body">
                 <div id="reports-expense-category-donut" class="apex-charts" style="min-height: 280px;"></div>
+                @include('finance.reports.chart-values', ['donut' => true, 'chart' => $reportChartData['expenseCategories'] ?? [], 'title' => 'Egresos por categoría'])
             </div>
         </div>
     </div>
@@ -107,26 +128,29 @@
             </div>
             <div class="card-body">
                 <div id="reports-obligation-mix-donut" class="apex-charts" style="min-height: 280px;"></div>
+                @include('finance.reports.chart-values', ['donut' => true, 'chart' => $reportChartData['obligationMix'] ?? [], 'title' => 'Obligaciones del mes'])
             </div>
         </div>
     </div>
     <div class="col-xl-6">
         <div class="card h-100">
             <div class="card-header">
-                <h4 class="card-title mb-0">Top ingresos</h4>
+                <h4 class="card-title mb-0">Principales ingresos</h4>
             </div>
             <div class="card-body">
                 <div id="reports-top-income-bar" class="apex-charts" style="min-height: 320px;"></div>
+                @include('finance.reports.chart-values', ['chart' => $reportChartData['topIncome'] ?? [], 'title' => 'Principales ingresos'])
             </div>
         </div>
     </div>
     <div class="col-xl-6">
         <div class="card h-100">
             <div class="card-header">
-                <h4 class="card-title mb-0">Top egresos</h4>
+                <h4 class="card-title mb-0">Principales egresos</h4>
             </div>
             <div class="card-body">
                 <div id="reports-top-expenses-bar" class="apex-charts" style="min-height: 320px;"></div>
+                @include('finance.reports.chart-values', ['chart' => $reportChartData['topExpenses'] ?? [], 'title' => 'Principales egresos'])
             </div>
         </div>
     </div>
@@ -137,22 +161,24 @@
             </div>
             <div class="card-body">
                 <div id="reports-coverage-bar" class="apex-charts" style="min-height: 280px;"></div>
+                @include('finance.reports.chart-values', ['chart' => $reportChartData['coverage'] ?? [], 'title' => 'Cobertura del mes'])
             </div>
         </div>
     </div>
     <div class="col-xl-7">
         <div class="card h-100">
             <div class="card-header">
-                <h4 class="card-title mb-0">Ano en perspectiva</h4>
+                <h4 class="card-title mb-0">Año en perspectiva</h4>
             </div>
             <div class="card-body">
                 <div id="reports-year-perspective-column" class="apex-charts" style="min-height: 320px;"></div>
+                @include('finance.reports.chart-values', ['chart' => $reportChartData['yearPerspective'] ?? [], 'title' => 'Año en perspectiva'])
             </div>
         </div>
     </div>
 </div>
 
-<div class="card">
+<div id="report-credits" tabindex="-1" class="report-credit card">
     <div class="card-header">
         <h4 class="card-title mb-0">Créditos y tarjetas</h4>
         <p class="text-muted mb-0 small">Deuda por tarjeta, avance pagado, crédito disponible y pagos por mes.</p>
@@ -162,24 +188,28 @@
             <div class="col-xl-3 col-md-6">
                 <div class="text-muted small mb-1 text-center">Deuda por tarjeta</div>
                 <div id="reports-credit-by-card-donut" class="apex-charts" style="min-height: 260px;"></div>
+                @include('finance.reports.chart-values', ['donut' => true, 'chart' => $reportChartData['creditByCard'] ?? [], 'title' => 'Deuda por tarjeta'])
             </div>
             <div class="col-xl-3 col-md-6">
                 <div class="text-muted small mb-1 text-center">Avance de créditos</div>
                 <div id="reports-credit-progress-donut" class="apex-charts" style="min-height: 260px;"></div>
+                @include('finance.reports.chart-values', ['donut' => true, 'chart' => $reportChartData['creditProgress'] ?? [], 'title' => 'Avance de créditos'])
             </div>
             <div class="col-xl-3 col-md-6">
                 <div class="text-muted small mb-1 text-center">Crédito disponible por tarjeta</div>
                 <div id="reports-credit-available-bar" class="apex-charts" style="min-height: 260px;"></div>
+                @include('finance.reports.chart-values', ['chart' => $reportChartData['creditAvailable'] ?? [], 'title' => 'Crédito disponible por tarjeta'])
             </div>
             <div class="col-xl-3 col-md-6">
                 <div class="text-muted small mb-1 text-center">Pagos de crédito por mes</div>
                 <div id="reports-credit-upcoming-bar" class="apex-charts" style="min-height: 260px;"></div>
+                @include('finance.reports.chart-values', ['chart' => $reportChartData['creditUpcoming'] ?? [], 'title' => 'Pagos de crédito por mes'])
             </div>
         </div>
     </div>
 </div>
 
-<div class="card border border-info border-opacity-25">
+<div class="report-credit card border border-info border-opacity-25">
     <div class="card-header">
         <h4 class="card-title mb-0">Créditos sin Onix</h4>
         <p class="text-muted mb-0 small">La misma vista, pero sin contar el crédito del Onix (el carro).</p>
@@ -189,24 +219,28 @@
             <div class="col-xl-3 col-md-6">
                 <div class="text-muted small mb-1 text-center">Deuda por tarjeta</div>
                 <div id="reports-credit-by-card-donut-noonix" class="apex-charts" style="min-height: 260px;"></div>
+                @include('finance.reports.chart-values', ['donut' => true, 'chart' => $reportChartData['creditByCardNoOnix'] ?? [], 'title' => 'Deuda por tarjeta sin Onix'])
             </div>
             <div class="col-xl-3 col-md-6">
                 <div class="text-muted small mb-1 text-center">Avance de créditos</div>
                 <div id="reports-credit-progress-donut-noonix" class="apex-charts" style="min-height: 260px;"></div>
+                @include('finance.reports.chart-values', ['donut' => true, 'chart' => $reportChartData['creditProgressNoOnix'] ?? [], 'title' => 'Avance de créditos sin Onix'])
             </div>
             <div class="col-xl-3 col-md-6">
                 <div class="text-muted small mb-1 text-center">Crédito disponible por tarjeta</div>
                 <div id="reports-credit-available-bar-noonix" class="apex-charts" style="min-height: 260px;"></div>
+                @include('finance.reports.chart-values', ['chart' => $reportChartData['creditAvailableNoOnix'] ?? [], 'title' => 'Crédito disponible por tarjeta sin Onix'])
             </div>
             <div class="col-xl-3 col-md-6">
                 <div class="text-muted small mb-1 text-center">Pagos de crédito por mes</div>
                 <div id="reports-credit-upcoming-bar-noonix" class="apex-charts" style="min-height: 260px;"></div>
+                @include('finance.reports.chart-values', ['chart' => $reportChartData['creditUpcomingNoOnix'] ?? [], 'title' => 'Pagos de crédito por mes sin Onix'])
             </div>
         </div>
     </div>
 </div>
 
-<div class="card">
+<div id="report-expenses" tabindex="-1" class="card">
     <div class="card-header">
         <h4 class="card-title mb-0">Dónde bajarle al gasto</h4>
     </div>
@@ -305,7 +339,7 @@
                                     <td class="text-end">
                                         @if ($row['category_id'])
                                             <a class="btn btn-sm btn-outline-primary"
-                                               href="{{ route('finance.reports.index', ['month' => $monthValue, 'year' => $yearValue, 'category_id' => $row['category_id']]) }}">
+                                               href="{{ route('finance.reports.index', ['month' => $monthValue, 'year' => $yearValue, 'category_id' => $row['category_id']]) }}#report-concepts">
                                                 Detalle
                                             </a>
                                         @endif
@@ -323,12 +357,15 @@
         </div>
     </div>
 
-    <div class="col-xl-7">
+    <div id="report-concepts" tabindex="-1" class="col-xl-7">
         <div class="card h-100">
             <div class="card-header">
                 <h4 class="card-title mb-0">
                     Detalle por concepto{{ $selectedCategory ? ': ' . $selectedCategory->name : '' }}
                 </h4>
+                <a class="report-extra report-drill" hidden href="{{ route('finance.movements.index', ['month' => $monthValue, 'type' => 'expense', 'category_id' => $selectedCategory?->id]) }}">
+                    Ver egresos en Movimientos <i data-lucide="arrow-up-right" aria-hidden="true"></i>
+                </a>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -340,7 +377,7 @@
                                 <th class="text-end">Veces</th>
                                 <th class="text-end">Monto</th>
                                 <th class="text-end">Peso</th>
-                                <th>Ultimo</th>
+                                <th>Último</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -393,7 +430,7 @@
     </div>
 </div>
 
-<div class="row g-3">
+<div id="report-periods" tabindex="-1" class="row g-3">
     <div class="col-xl-7">
         <div class="card h-100">
             <div class="card-header">
@@ -560,6 +597,7 @@
         </div>
     </div>
 </div>
+</section>
 @endsection
 
 @section('scripts')
@@ -900,7 +938,7 @@
                     script.src = 'https://cdn.jsdelivr.net/npm/apexcharts@4.4.0/dist/apexcharts.min.js';
                     script.onload = callback;
                     script.onerror = function () {
-                        renderAllEmpty('No se pudo cargar la libreria de graficas.');
+                        renderAllEmpty('No se pudo cargar la gráfica.');
                     };
                     document.head.appendChild(script);
                 }

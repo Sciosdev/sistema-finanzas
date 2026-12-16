@@ -1,0 +1,78 @@
+/* Operación y administración. El rol que muestra Blade depende del permiso de la ruta. */
+html[data-finance-appearance="orbita"] .finance-admin {
+    color: var(--ob-ink);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    .admin-heading {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: .5rem .9rem;
+        margin-bottom: 1.2rem;
+        h1 {
+            margin: 0;
+            color: var(--ob-ink);
+            font-size: clamp(1.9rem, 3vw, 2.55rem);
+            font-weight: 520 !important;
+            line-height: 1.12;
+            letter-spacing: -.046em;
+        }
+        p { margin: 0; width: 100%; color: var(--ob-muted); text-wrap: pretty; }
+    }
+    .admin-role, .admin-role[hidden] {
+        display: inline-flex !important;
+        align-items: center;
+        gap: .45rem;
+        background: var(--ob-paper);
+        color: var(--ob-ink);
+        border: 1px solid var(--ob-stroke);
+        box-shadow: inset 0 1px var(--ob-edge);
+        padding: .38rem .78rem;
+        font-size: .8rem;
+        font-weight: 550;
+        line-height: 1.4;
+        border-radius: 99px;
+        svg { width: 1.1em; height: 1.1em; }
+    }
+    .card { border-radius: var(--ob-radius); }
+    .card-title { color: var(--ob-ink); font-size: 1.17rem; font-weight: 550; line-height: 1.25; }
+    .card-header { align-items: center; flex-wrap: wrap; gap: .65rem; }
+    .card-body, .card-header > *, .d-flex > *, .row > *, form { min-width: 0; }
+    .text-muted, .form-text { color: var(--ob-muted) !important; }
+    .text-danger { color: var(--ob-danger) !important; }
+    .btn { white-space: normal; }
+    .table-responsive { max-width: 100%; overscroll-behavior-x: contain; scrollbar-width: thin; }
+    /* En móvil las filas son tarjetas. El mínimo de 720px de Velok oculta el estado y el rol. */
+    .table { min-width: 0; font-size: .875rem; }
+    .table :is(th,td) { padding: .88rem 1rem; vertical-align: middle; }
+    .table thead th { background-color: var(--ob-inset); }
+    code { color: var(--ob-ink); white-space: normal; overflow-wrap: anywhere; }
+    .card.admin-hero {
+        position: relative;
+        overflow: hidden;
+        background: var(--ob-panel);
+        color: #fff;
+        &::before {
+            content: "";
+            position: absolute;
+            width: 11rem;
+            aspect-ratio: 1;
+            border-radius: 50%;
+            top: -6rem;
+            right: -4rem;
+            border: 1px solid #ffffff24;
+            box-shadow: 0 0 0 1.25rem #ffffff08, 0 0 0 2.5rem #ffffff05;
+            pointer-events: none;
+        }
+        .card-body, .card-header { position: relative; }
+        .card-title, :is(h2,h3,h4,h5) { color: #fff; }
+        .text-muted, .form-text { color: #dedfe3 !important; }
+    }
+    @media (max-width: 767.98px) {
+        .admin-heading { margin-bottom: 1rem; }
+        .admin-heading h1 { font-size: clamp(1.7rem, 8vw, 2rem); }
+        .card-header, .card-body { padding: 1rem; }
+        .card-title { font-size: 1.09rem; }
+        .btn:not(.btn-link) { min-height: 44px; }
+    }
+}

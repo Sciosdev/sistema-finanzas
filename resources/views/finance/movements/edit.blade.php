@@ -3,9 +3,10 @@
 @section('content')
 @include('finance.partials.flash')
 
-<div class="row align-items-center mb-3">
+<div class="finance-movements">
+<div class="row align-items-center mb-3 ledger-heading">
     <div class="col-md-6">
-        <h4 class="mb-0 fw-semibold">Editar movimiento</h4>
+        <h1 class="h4 mb-0 fw-semibold">Editar movimiento</h1>
     </div>
     <div class="col-md-6 text-md-end">
         <a href="{{ $returnTo ?? route('finance.movements.index', ['month' => $monthValue]) }}" class="btn btn-outline-primary">
@@ -14,9 +15,10 @@
     </div>
 </div>
 
+<div class="ledger-entry">
 @include('finance.partials.money-overview')
 
-<div class="card">
+<div class="card movement-capture">
     <div class="card-header">
         <h4 class="card-title mb-0">{{ $movement->description }}</h4>
     </div>
@@ -30,5 +32,7 @@
             'returnTo' => $returnTo ?? null,
         ])
     </div>
+</div>
+</div>
 </div>
 @endsection

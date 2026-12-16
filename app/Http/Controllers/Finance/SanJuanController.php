@@ -40,7 +40,7 @@ class SanJuanController extends Controller
 
         $movements = Movement::with(['category', 'person', 'account'])
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->where(function ($query) {
                 $query->where('is_san_juan', true)
                     ->orWhere('is_rent', true);
@@ -75,6 +75,8 @@ class SanJuanController extends Controller
 
         $rentalDetailRows = $rentalContracts
             ->where('is_active', true)
+            ->filter(fn (RentalContract $contract) => (! $contract->starts_on || $contract->starts_on->lte($end))
+                && (! $contract->ends_on || $contract->ends_on->gte($start)))
             ->map(function (RentalContract $contract) use ($rentMovements, $start, $user) {
                 $expectedIncome = ExpectedIncome::with('payments.movement')
                     ->where('user_id', $user->id)

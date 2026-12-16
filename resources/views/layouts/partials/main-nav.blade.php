@@ -1,198 +1,87 @@
-<div class="main-nav">
+@php
+    // Ruta, icono, etiqueta y, en su caso, acceso exclusivo del propietario.
+    $destinations = [
+        ['dashboard', 'layout-dashboard', 'Resumen'],
+        ['movements.index', 'list-plus', 'Movimientos'],
+        ['reports.index', 'bar-chart-3', 'Reportes'],
+        ['imports.historical.index', 'file-input', 'Importar histórico'],
+        ['monthly-review.index', 'spell-check-2', 'Revisión mensual'],
+        ['pending.index', 'list-checks', 'Pendientes'],
+        ['cuts.index', 'scale', 'Cortes'],
+        ['projection.index', 'calendar-range', 'Planificador'],
+        ['planned.index', 'calendar-check', 'Flujo planeado'],
+        ['expected-incomes.index', 'calendar-plus', 'Ingresos esperados'],
+        ['reminders.index', 'bell-ring', 'Recordatorios'],
+        ['credits.index', 'credit-card', 'Créditos'],
+        ['san-juan.index', 'home', 'San Juan'],
+        ['categories.index', 'tags', 'Categorías'],
+        ['users.index', 'users', 'Usuarios', true],
+        ['security.index', 'shield-check', 'Seguridad', true],
+        ['health.index', 'activity', 'Diagnóstico', true],
+        ['accounts.index', 'wallet-cards', 'Cuentas'],
+        ['operations.index', 'settings-2', 'Operación'],
+    ];
+    $owner = auth()->user()?->isFinanceOwner();
+@endphp
+<nav class="main-nav" id="finance-sidebar" aria-label="Menú principal">
      <div class="d-flex justify-content-between main-logo-box">
           <div class="logo-box">
                <a href="{{ route('finance.dashboard') }}" class="logo-dark">
+                    @includeWhen($financeAppearance ?? false, 'layouts.partials.orbita-mark')
                     <img src="/images/logo-sm.png" class="logo-sm" alt="logo sm">
                     <span class="logo-lg fw-bold text-dark fs-20">Finanzas</span>
                </a>
 
                <a href="{{ route('finance.dashboard') }}" class="logo-light">
+                    @includeWhen($financeAppearance ?? false, 'layouts.partials.orbita-mark')
                     <img src="/images/logo-sm.png" class="logo-sm" alt="logo sm">
                     <span class="logo-lg fw-bold text-white fs-20">Finanzas</span>
                </a>
           </div>
 
-          <button type="button" class="btn btn-link d-flex button-sm-hover button-toggle-menu" aria-label="Mostrar menú completo" aria-expanded="false">
+          <button type="button" class="btn btn-link d-flex button-sm-hover button-toggle-menu" aria-controls="finance-sidebar" aria-label="Mostrar menú completo" aria-expanded="false">
                <i data-lucide="menu" class="button-sm-hover-icon"></i>
           </button>
      </div>
 
-     <div class="h-100" data-simplebar>
+     @if ($financeAppearance ?? false)
+          {{-- En teléfono, Más mantiene el selector a la vista aunque la lista se desplace. --}}
+          <div class="finance-menu-appearance d-md-none">
+               @include('layouts.partials.appearance-picker')
+          </div>
+          <div class="finance-rail" role="group" aria-label="Acciones rápidas" hidden>
+               <a href="{{ route('finance.movements.index', ['capture' => 1]) }}#nuevo-movimiento" title="Capturar movimiento" aria-label="Capturar movimiento">
+                    <i data-lucide="plus"></i>
+               </a>
+               <a href="{{ route('finance.pending.index') }}" title="Pendientes" aria-label="Pendientes"><i data-lucide="list-checks"></i></a>
+               <a href="{{ route('finance.projection.index') }}" title="Planificador" aria-label="Planificador"><i data-lucide="calendar-range"></i></a>
+               <a href="{{ route('finance.reports.index') }}" title="Reportes" aria-label="Reportes"><i data-lucide="bar-chart-3"></i></a>
+               <button type="button" data-rail-theme title="Tema claro / oscuro" aria-label="Tema claro / oscuro">
+                    <i data-lucide="sun-moon"></i>
+               </button>
+          </div>
+     @endif
+
+     <div class="h-100 finance-menu-scroll" data-simplebar>
           <ul class="navbar-nav" id="navbar-nav">
                <li class="menu-title">Sistema</li>
 
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.dashboard') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="layout-dashboard"></i>
-                         </span>
-                         <span class="nav-text">Resumen</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.movements.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="list-plus"></i>
-                         </span>
-                         <span class="nav-text">Movimientos</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.reports.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="bar-chart-3"></i>
-                         </span>
-                         <span class="nav-text">Reportes</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.imports.historical.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="file-input"></i>
-                         </span>
-                         <span class="nav-text">Importar histórico</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.monthly-review.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="spell-check-2"></i>
-                         </span>
-                         <span class="nav-text">Corrector mensual</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.pending.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="list-checks"></i>
-                         </span>
-                         <span class="nav-text">Pendientes</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.cuts.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="scale"></i>
-                         </span>
-                         <span class="nav-text">Cortes</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.projection.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="calendar-range"></i>
-                         </span>
-                         <span class="nav-text">Planificador</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.planned.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="calendar-check"></i>
-                         </span>
-                         <span class="nav-text">Flujo planeado</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.expected-incomes.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="calendar-plus"></i>
-                         </span>
-                         <span class="nav-text">Ingresos esperados</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.reminders.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="bell-ring"></i>
-                         </span>
-                         <span class="nav-text">Recordatorios</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.credits.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="credit-card"></i>
-                         </span>
-                         <span class="nav-text">Créditos</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.san-juan.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="home"></i>
-                         </span>
-                         <span class="nav-text">San Juan</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.categories.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="tags"></i>
-                         </span>
-                         <span class="nav-text">Categorías</span>
-                    </a>
-               </li>
-
-               @if (auth()->user()?->isFinanceOwner())
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.users.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="users"></i>
-                         </span>
-                         <span class="nav-text">Usuarios</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.security.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="shield-check"></i>
-                         </span>
-                         <span class="nav-text">Seguridad</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.health.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="activity"></i>
-                         </span>
-                         <span class="nav-text">Diagnóstico</span>
-                    </a>
-               </li>
-               @endif
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.accounts.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="wallet-cards"></i>
-                         </span>
-                         <span class="nav-text">Cuentas</span>
-                    </a>
-               </li>
-
-               <li class="menu-item">
-                    <a class="menu-link" href="{{ route('finance.operations.index') }}">
-                         <span class="nav-icon">
-                              <i data-lucide="settings-2"></i>
-                         </span>
-                         <span class="nav-text">Operación</span>
-                    </a>
-               </li>
+               @foreach ($destinations as $destination)
+                    @continue(($destination[3] ?? false) && ! $owner)
+                    @php
+                        [$name, $icon, $label] = $destination;
+                        $current = $name === 'dashboard'
+                            ? request()->routeIs('finance.dashboard', 'root', 'dashboard.index')
+                            : request()->routeIs('finance.'.str($name)->beforeLast('.index').'.*');
+                    @endphp
+                    <li @class(['menu-item', 'active' => $current])>
+                         <a @class(['menu-link', 'active' => $current]) href="{{ route('finance.'.$name) }}"
+                            aria-label="{{ $label }}" title="{{ $label }}" @if ($current) aria-current="page" @endif>
+                              <span class="nav-icon"><i data-lucide="{{ $icon }}"></i></span>
+                              <span class="nav-text">{{ $label }}</span>
+                         </a>
+                    </li>
+               @endforeach
 
                <li class="menu-title">Cuenta</li>
 
@@ -210,7 +99,7 @@
                <li class="menu-item">
                     <form method="POST" action="{{ route('logout') }}">
                          @csrf
-                         <button type="submit" class="menu-link border-0 bg-transparent w-100 text-start">
+                         <button type="submit" aria-label="Salir" title="Salir" class="menu-link border-0 bg-transparent w-100 text-start">
                               <span class="nav-icon">
                                    <i data-lucide="log-out"></i>
                               </span>
@@ -227,12 +116,12 @@
                v{{ config('finance.version') }}
           </div>
      </div>
-</div>
+</nav>
 
 <script>
     // El botón de tema del menú lateral (móvil) reusa el toggle real del topbar.
     document.addEventListener('DOMContentLoaded', function () {
-        document.querySelectorAll('.js-theme-toggle').forEach(function (el) {
+        document.querySelectorAll('.js-theme-toggle, [data-rail-theme]').forEach(function (el) {
             el.addEventListener('click', function () {
                 var real = document.getElementById('light-dark-mode');
                 if (real) {

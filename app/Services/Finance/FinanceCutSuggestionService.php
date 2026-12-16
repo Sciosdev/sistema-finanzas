@@ -68,7 +68,7 @@ class FinanceCutSuggestionService
      * algo o hubo una diferencia. Solo lee; no escribe ni cambia cálculos.
      *
      * @param Collection<int, \App\Models\Finance\Account> $accounts
-     * @return array<int, array{expected: float, baseline: float, delta: float, since: ?Carbon, from_cut: bool}>
+     * @return array<int, array{expected: float, baseline: float, delta: float, since: ?Carbon, movement_since: ?Carbon, from_cut: bool}>
      */
     public function expectedBalances(User $user, Collection $accounts, Carbon $asOf): array
     {
@@ -95,6 +95,8 @@ class FinanceCutSuggestionService
                 'baseline' => round($base, 2),
                 'delta' => round($accountDelta, 2),
                 'since' => $fromCut ? $cutDate : null,
+                // Incluso si no hubo saldo individual, el periodo de movimientos empieza después del corte.
+                'movement_since' => $cutDate,
                 'from_cut' => $fromCut,
             ];
         }

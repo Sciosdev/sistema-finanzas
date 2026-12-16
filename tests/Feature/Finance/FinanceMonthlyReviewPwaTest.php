@@ -51,7 +51,17 @@ it('exposes the PWA manifest and service worker', function () {
     expect(File::exists(public_path('manifest.webmanifest')))->toBeTrue();
     expect(File::get(public_path('manifest.webmanifest')))->toContain('Sistema de Finanzas');
     expect(File::exists(public_path('service-worker.js')))->toBeTrue();
-    expect(File::get(public_path('service-worker.js')))->toContain('finanzas-app-v1');
+    $worker = File::get(public_path('service-worker.js'));
+    expect($worker)->toContain("const FINANCE_CACHE = 'finanzas-app-v2'")
+        ->toContain("caches.delete('finanzas-app-v1')")
+        ->toContain('request.destination !== asset[0]')
+        ->not->toContain('caches.keys()');
+    $manifest = json_decode(File::get(public_path('manifest.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+    expect(array_column($manifest['icons'], 'sizes'))->toContain('192x192', '512x512');
+    foreach ($manifest['icons'] as $icon) {
+        [$width, $height] = getimagesize(public_path(ltrim($icon['src'], '/')));
+        expect($icon['sizes'])->toBe($width.'x'.$height);
+    }
 
     $this->actingAs($user)
         ->get(route('finance.operations.index'))

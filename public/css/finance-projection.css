@@ -1,0 +1,317 @@
+/* Planificador. Las secciones completas permanecen disponibles en Clásico y sin JS. */
+html[data-finance-appearance="orbita"] .finance-planner {
+    --plan-good: #205d42;
+    --plan-warn: #8c4b13;
+    --plan-pad: clamp(1rem, 1.5vw, 1.5rem);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    container: planner / inline-size;
+
+    [data-plan-inactive] { display: none !important; }
+    .plan-extra { display: block !important; }
+    :is([tabindex="-1"], .plan-nav, input[id], select[id]) { scroll-margin-block: 6rem; }
+    :is(.row, .d-flex) > * { min-width: 0; }
+    :is(.plan-extra, .plan-jumps) a {
+        text-decoration: underline;
+        text-underline-offset: .26em;
+        color: var(--ob-ink);
+        font-weight: 530;
+    }
+    .plan-heading { margin-inline: 0; row-gap: .6rem; }
+    .plan-heading > div { padding-inline: 0; }
+    .plan-heading h1 {
+        font-size: clamp(1.9rem, 3vw, 2.55rem);
+        font-weight: 520 !important;
+        line-height: 1.12;
+        letter-spacing: -.046em;
+    }
+    .plan-heading p { margin-top: .42rem; font-size: .88rem; }
+    .plan-horizons { flex-wrap: wrap; }
+    .plan-horizons a { padding-inline: 1rem; white-space: nowrap; }
+
+    .plan-overview {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0,1fr));
+        gap: .8rem;
+        margin: 1.25rem 0;
+        > div {
+            background: linear-gradient(160deg, var(--ob-paper), var(--ob-end));
+            padding: var(--plan-pad);
+            border-radius: 1.35rem;
+            box-shadow: var(--ob-lift);
+            border: 1px solid var(--ob-stroke);
+        }
+        dt { font-size: .9rem; font-weight: 520; color: var(--ob-muted); }
+        dd {
+            font-size: clamp(1.45rem, 2.9cqi, 2.05rem);
+            line-height: 1.2;
+            letter-spacing: -.045em;
+            font-weight: 550;
+            margin: .5rem 0 0;
+        }
+        > div:first-child {
+            isolation: isolate;
+            position: relative;
+            overflow: hidden;
+            background: var(--ob-panel);
+            color: white;
+            dt { color: #f2f2f3; }
+            dt::before {
+                content: "";
+                display: inline-block;
+                width: .58rem;
+                height: .58rem;
+                margin-right: .5rem;
+                border-radius: 50%;
+                background: var(--ob-accent);
+            }
+            &::after {
+                content: "";
+                position: absolute;
+                right: -2.5rem;
+                top: -4rem;
+                width: 12rem;
+                height: 10rem;
+                z-index: -1;
+                border-radius: 50%;
+                transform: rotate(-30deg);
+                border: 1px solid #ffffff38;
+                box-shadow: 0 0 0 12px #ffffff08, 0 0 0 28px #ffffff05;
+            }
+        }
+    }
+
+    .plan-nav {
+        display: grid !important;
+        grid-template-columns: repeat(6,minmax(0,1fr));
+        padding: .25rem;
+        gap: .25rem;
+        border: 1px solid var(--ob-stroke);
+        background: var(--ob-inset);
+        border-radius: 1.15rem;
+        margin-bottom: 1.2rem;
+        a {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: .5rem;
+            color: var(--ob-muted);
+            font-size: .91rem;
+            font-weight: 560;
+            min-height: 44px;
+            padding: .5rem .25rem;
+            border-radius: .95rem;
+        }
+        a[aria-current] { background: var(--ob-paper); box-shadow: var(--ob-lift); color: var(--ob-ink); }
+        a:hover { text-decoration: underline; text-underline-offset: .25em; }
+        svg { width: 1.12rem; height: 1.12rem; }
+    }
+
+    .plan-jumps {
+        display: flex !important;
+        flex-wrap: wrap;
+        gap: .3rem 1.2rem;
+        margin-bottom: 1.25rem;
+        a { font-size: .88rem; }
+    }
+    .card { border-color: var(--ob-stroke) !important; }
+    .card-header, .card-body:not(.p-0) { padding: var(--plan-pad); }
+    :is(.card-title, #plan-opciones > h5:first-child) {
+        font-size: 1.26rem;
+        font-weight: 570 !important;
+        letter-spacing: -.025em;
+    }
+    .card-header p { margin-top: .35rem; }
+    .plan-period-card h5[id] { margin-top: 1.75rem; }
+    .border.rounded {
+        background: var(--ob-soft);
+        border-color: var(--ob-stroke) !important;
+        border-radius: .95rem !important;
+    }
+    .border.rounded.p-2 { padding: .92rem !important; }
+    .badge {
+        display: inline-block;
+        white-space: normal;
+        line-height: 1.3;
+        font-size: .79rem;
+        font-weight: 540;
+        border-radius: .65rem;
+        padding: .38rem .55rem;
+        color: var(--ob-ink) !important;
+        background: var(--ob-inset) !important;
+    }
+    .badge-soft-success { background: color-mix(in srgb, var(--ob-accent) 26%, var(--ob-paper)) !important; }
+    .badge-soft-danger, .alert-danger {
+        color: var(--ob-danger) !important;
+        background: color-mix(in srgb, var(--ob-danger) 9%, var(--ob-paper)) !important;
+    }
+    .badge.bg-danger { background: var(--ob-danger) !important; color: var(--ob-paper) !important; }
+    .badge-soft-warning, .alert-warning {
+        color: var(--plan-warn) !important;
+        background: color-mix(in srgb, var(--plan-warn) 9%, var(--ob-paper)) !important;
+    }
+    .alert { border: 1px solid var(--ob-stroke); }
+    .alert > svg { flex-shrink: 0; }
+    :is(.alert-info, .alert-light, .alert-success) { color: var(--ob-ink); background: var(--ob-soft); }
+    .text-success { color: var(--plan-good) !important; }
+    .text-danger { color: var(--ob-danger) !important; }
+    .text-warning { color: var(--plan-warn) !important; }
+    :is(.text-primary,.text-info) { color: var(--ob-ink) !important; }
+    details summary { cursor: pointer; font-weight: 560; }
+    .plan-results > div:first-child .border {
+        background: color-mix(in srgb, var(--ob-accent) 16%, var(--ob-paper));
+    }
+    .plan-scenario-title {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: .6rem;
+        margin: 1.5rem 0 .95rem;
+    }
+    #plan-simular .badge { color: #161719 !important; background: var(--ob-accent) !important; }
+    #plan-opciones { scroll-margin-top: 7.5rem; }
+    form.row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit,minmax(min(12rem,100%),1fr));
+        gap: 1rem;
+        margin-inline: 0;
+        margin-top: .4rem;
+        > div { width: auto; margin: 0; padding: 0; }
+        :is(input,select) { min-width: 0; }
+    }
+    [data-plan-scenario] .btn-info {
+        background: var(--ob-ink);
+        color: var(--ob-paper);
+        border-color: transparent;
+        &:hover { box-shadow: var(--ob-shadow); }
+    }
+    :is(.btn-outline-warning, .btn-outline-danger) {
+        color: var(--ob-ink);
+        border-color: var(--ob-stroke);
+        background: var(--ob-paper);
+        &:hover { background: var(--ob-inset); }
+    }
+    .btn-outline-danger { color: var(--ob-danger); }
+    .btn[data-bs-toggle="collapse"] {
+        color: var(--ob-ink);
+        border-radius: 50%;
+        width: 38px;
+        min-height: 38px;
+        background: var(--ob-soft);
+    }
+    [data-bs-toggle="collapse"][aria-expanded="true"] svg { transform: rotate(180deg); }
+
+    .table-responsive { max-width: 100%; }
+    .table {
+        width: 100%;
+        min-width: 0 !important;
+        :is(td,th) { padding: .8rem .55rem; white-space: normal; }
+        td:first-child { font-weight: 540; }
+        td > .d-flex { flex-wrap: wrap; }
+        td .collapse .d-flex { gap: 1rem; }
+        [data-plan-column="Cierre"] { font-size: 1rem; }
+    }
+    .plan-segments .table { border-radius: .9rem; overflow: hidden; }
+    #plan-diario .table {
+        :is(td,th):first-child { padding-left: 1rem; }
+        :is(td,th):last-child { padding-right: 1rem; }
+    }
+    @container planner (max-width: 1110px) {
+        .table[data-plan-width="wide"] {
+            display: block;
+            thead { display: none; }
+            tbody { display: block; }
+            tr:has([data-plan-column]) {
+                display: grid;
+                grid-template-columns: repeat(5,minmax(0,1fr));
+                gap: .9rem;
+                padding: 1rem;
+                border-bottom: 1px solid var(--ob-stroke);
+            }
+            td:is(:first-child,:last-child), td {
+                display: block;
+                border: 0;
+                padding: 0;
+                text-align: left !important;
+            }
+            [data-plan-column]::before {
+                content: attr(data-plan-column);
+                display: block;
+                color: var(--ob-muted);
+                margin-bottom: .16rem;
+                font-size: .78rem;
+                font-weight: 480;
+            }
+            :is([data-plan-column="Mensaje"],[data-plan-column="Acciones"],[data-plan-column="Recomendación"]) {
+                grid-column: span 2;
+                > .d-flex { justify-content: flex-start !important; }
+            }
+        }
+    }
+    @container planner (max-width: 800px) {
+        .plan-nav { grid-template-columns: repeat(3,minmax(0,1fr)); }
+        .table[data-plan-width="wide"] tr:has([data-plan-column]) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+        .plan-heading > div { width: 100%; }
+        .plan-horizons { justify-content: flex-start !important; }
+        .plan-horizons a { flex: 1; }
+        .plan-jumps a { display: inline-flex; align-items: center; min-height: 44px; }
+        .border.rounded.p-2 { padding: .72rem !important; }
+        .plan-baseline > div { width: 33.333%; }
+        .btn, .btn[data-bs-toggle="collapse"] { min-height: 44px; }
+        .btn[data-bs-toggle="collapse"] { width: 44px; }
+    }
+    @container planner (max-width: 680px) {
+        .plan-overview {
+            grid-template-columns: repeat(2,minmax(0,1fr));
+            gap: .6rem;
+            > div { padding: .96rem; border-radius: 1rem; }
+            > div:first-child { grid-column: 1 / -1; }
+            dt { font-size: .84rem; }
+            dd { font-size: clamp(1.1rem, 5.3cqi, 1.44rem); }
+        }
+        .plan-nav a { flex-direction: column; gap: .25rem; font-size: .82rem; }
+        .plan-jumps { column-gap: .8rem; margin-block: -.4rem .8rem; }
+        .plan-jumps a { font-size: .81rem; }
+        .plan-baseline > div { width: 50%; }
+        .table[data-plan-width] {
+            display: block;
+            thead { display: none; }
+            tbody { display: block; }
+            tr:has([data-plan-column]) {
+                display: grid;
+                grid-template-columns: repeat(2,minmax(0,1fr));
+                gap: .8rem;
+                padding: 1rem 0;
+                border-bottom: 1px solid var(--ob-stroke);
+            }
+            td:is(:first-child,:last-child), td {
+                display: block;
+                border: 0;
+                padding: 0;
+                text-align: left !important;
+            }
+            [data-plan-column]::before {
+                content: attr(data-plan-column);
+                display: block;
+                margin-bottom: .16rem;
+                color: var(--ob-muted);
+                font-size: .78rem;
+                font-weight: 480;
+            }
+            td:first-child { grid-column: 1 / -1; }
+            td:first-child::before { display: none; }
+            td:is([data-plan-column="Mensaje"],[data-plan-column="Acciones"],[data-plan-column="Recomendación"]) {
+                grid-column: 1 / -1;
+                > .d-flex { justify-content: flex-start !important; }
+            }
+        }
+        #plan-diario .table tr:has([data-plan-column]) { padding-inline: 1rem; }
+        #plan-diario .table tr td:is(:first-child,:last-child) { padding-inline: 0; }
+    }
+}
+
+html[data-finance-appearance="orbita"][data-bs-theme="dark"] .finance-planner {
+    --plan-good: #ace4bb;
+    --plan-warn: #ffd19b;
+}

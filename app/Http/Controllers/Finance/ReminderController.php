@@ -61,12 +61,32 @@ class ReminderController extends Controller
     {
         abort_unless($reminder->user_id === $request->user()->id, 403);
 
-        $reminder->update(array_merge($this->validatedData($request), [
-            'status' => $request->input('status', $reminder->status),
-        ]));
+        $data = $this->validatedData($request);
+        $status = $data['status'] ?? $reminder->status;
+        unset($data['status']);
+        // La siguiente fecha de la serie puede haberse editado de forma independiente.
+        if ($status === 'pending' && $request->boolean('reopen_once')) {
+            $data['recurrence'] = 'none';
+        }
+
+        DB::transaction(function () use ($reminder, $data, $status) {
+            $current = Reminder::whereKey($reminder->id)->lockForUpdate()->firstOrFail();
+            $current->update($data);
+            if ($current->status === $status) {
+                return;
+            }
+
+            if ($current->status !== 'pending') {
+                $current->update(['status' => $status, 'completed_on' => $status === 'done' ? today() : null]);
+            } elseif ($status === 'done') {
+                $this->reminders->complete($current);
+            } else {
+                $this->reminders->skip($current);
+            }
+        });
 
         return redirect()
-            ->route('finance.reminders.index', ['status' => $request->input('status', 'pending')])
+            ->route('finance.reminders.index', ['status' => $status])
             ->with('success', 'Recordatorio actualizado.');
     }
 
@@ -78,10 +98,10 @@ class ReminderController extends Controller
             'completed_on' => ['nullable', 'date'],
         ]);
 
-        $nextReminder = DB::transaction(fn () => $this->reminders->complete(
+        $nextReminder = $this->reminders->complete(
             $reminder,
             isset($data['completed_on']) ? Carbon::parse($data['completed_on']) : null
-        ));
+        );
 
         return back()->with(
             'success',
@@ -95,9 +115,11 @@ class ReminderController extends Controller
     {
         abort_unless($reminder->user_id === $request->user()->id, 403);
 
-        $reminder->update(['status' => 'skipped']);
+        $nextReminder = $this->reminders->skip($reminder);
 
-        return back()->with('success', 'Recordatorio omitido.');
+        return back()->with('success', $nextReminder
+            ? 'Recordatorio omitido. Se generó la siguiente fecha.'
+            : 'Recordatorio omitido.');
     }
 
     private function validatedData(Request $request): array

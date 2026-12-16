@@ -1,13 +1,38 @@
 @extends('layouts.vertical', ['title' => 'Categorías'])
 
-@section('content')
-@include('finance.partials.flash')
+@section('css-after')
+    @if (config('finance.orbita_enabled'))
+        <link rel="stylesheet" href="{{ asset('css/finance-catalogs.css') }}?v={{ config('finance.version') }}">
+    @endif
+@endsection
 
-<div class="row align-items-center mb-3">
+@section('content')
+@php
+    // Un error al editar pertenece a su fila, incluso si el usuario cambia de ancho.
+    $editing = filter_var(old('_catalog_id'), FILTER_VALIDATE_INT);
+    $newValue = fn ($field, $default = null) => $editing ? $default : old($field, $default);
+    $rowValue = fn ($row, $field) => $editing === $row->id ? old($field, $row->{$field}) : $row->{$field};
+    $activeCount = $categories->where('is_active', true)->count();
+    $inactiveCount = $categories->count() - $activeCount;
+@endphp
+<div class="finance-catalog catalog-categories">
+@include('finance.partials.flash')
+@if ($editing && $errors->any())
+    <button type="button" class="btn btn-outline-primary mb-3" data-catalog-retry="{{ $editing }}">Volver a la fila en edición</button>
+@endif
+
+<div class="row align-items-center mb-3 catalog-heading">
     <div class="col-md-7">
-        <h4 class="mb-0 fw-semibold">Categorías</h4>
+        <h1 class="h4 mb-0 fw-semibold">Categorías</h1>
+        <p class="catalog-counts mb-0" hidden>
+            <span>{{ $activeCount }} {{ $activeCount === 1 ? 'activa' : 'activas' }}</span>
+            <span>{{ $inactiveCount }} {{ $inactiveCount === 1 ? 'inactiva' : 'inactivas' }}</span>
+        </p>
     </div>
-    <div class="col-md-5 text-md-end mt-2 mt-md-0">
+    <div class="col-md-5 text-md-end mt-2 mt-md-0 catalog-shortcuts">
+        <a hidden href="#catalog-overview" class="btn btn-outline-primary"><i data-lucide="layers" aria-hidden="true"></i>Grupos</a>
+        <a hidden href="#catalog-merge" class="btn btn-outline-primary"><i data-lucide="merge" aria-hidden="true"></i>Coincidencias</a>
+        <a hidden href="#catalog-edit" class="btn btn-primary"><i data-lucide="pencil" aria-hidden="true"></i>Editar catálogo</a>
         <form method="POST" action="{{ route('finance.categories.apply-colors') }}" class="d-inline"
               onsubmit="return confirm('Se aplicarán colores representativos a las categorías reconocidas. Podrás ajustar cualquiera a mano después. ¿Continuar?');">
             @csrf
@@ -18,50 +43,51 @@
     </div>
 </div>
 
-<div class="card">
+<div class="card catalog-new" id="catalog-create" tabindex="-1">
     <div class="card-header">
-        <h4 class="card-title mb-0">Nueva categoría</h4>
+        <h2 class="h4 card-title mb-0">Nueva categoría</h2>
     </div>
     <div class="card-body">
         <form method="POST" action="{{ route('finance.categories.store') }}" class="needs-validation" novalidate>
             @csrf
             <div class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label">Nombre</label>
-                    <input type="text" name="name" class="form-control" value="{{ old('name') }}" required>
+                    <label class="form-label" for="new_categories_name">Nombre</label>
+                    <input id="new_categories_name" type="text" name="name" class="form-control" value="{{ $newValue('name') }}" required>
+                    <div class="invalid-feedback">Escribe el nombre de la categoría.</div>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Tipo</label>
-                    <select name="type" class="form-select" required>
-                        <option value="expense" @selected(old('type') === 'expense')>Egreso</option>
-                        <option value="income" @selected(old('type') === 'income')>Ingreso</option>
-                        <option value="yield" @selected(old('type') === 'yield')>Rendimiento</option>
+                    <label class="form-label" for="new_categories_type">Tipo</label>
+                    <select id="new_categories_type" name="type" class="form-select" required>
+                        <option value="expense" @selected($newValue('type') === 'expense')>Egreso</option>
+                        <option value="income" @selected($newValue('type') === 'income')>Ingreso</option>
+                        <option value="yield" @selected($newValue('type') === 'yield')>Rendimiento</option>
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Grupo</label>
-                    <input type="text" name="group" class="form-control" value="{{ old('group', 'Diario') }}">
+                    <label class="form-label" for="new_categories_group">Grupo</label>
+                    <input id="new_categories_group" type="text" name="group" class="form-control" value="{{ $newValue('group', 'Diario') }}">
                 </div>
                 <div class="col-md-1">
-                    <label class="form-label">Color</label>
-                    <input type="color" name="color" class="form-control form-control-color w-100" value="{{ old('color', '#4d5761') }}">
+                    <label class="form-label" for="new_categories_color">Color</label>
+                    <input id="new_categories_color" type="color" name="color" class="form-control form-control-color w-100" value="{{ $newValue('color', '#4d5761') }}">
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label d-block">Marcas</label>
+                    <span class="form-label d-block">Marcas</span>
                     <div class="d-flex flex-wrap gap-3 pt-1">
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="is_san_juan" value="1" id="category_san_juan" @checked(old('is_san_juan'))>
+                            <input class="form-check-input" type="checkbox" name="is_san_juan" value="1" id="category_san_juan" @checked($newValue('is_san_juan'))>
                             <label class="form-check-label" for="category_san_juan">SNJ</label>
                         </div>
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="is_rent" value="1" id="category_rent" @checked(old('is_rent'))>
+                            <input class="form-check-input" type="checkbox" name="is_rent" value="1" id="category_rent" @checked($newValue('is_rent'))>
                             <label class="form-check-label" for="category_rent">Renta</label>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-10">
-                    <label class="form-label">Palabras clave</label>
-                    <input type="text" name="keywords" class="form-control" value="{{ old('keywords') }}">
+                    <label class="form-label" for="new_categories_keywords">Palabras clave</label>
+                    <input id="new_categories_keywords" type="text" name="keywords" class="form-control" value="{{ $newValue('keywords') }}">
                 </div>
                 <div class="col-md-2 d-flex align-items-end justify-content-end">
                     <button type="submit" class="btn btn-primary w-100">
@@ -73,9 +99,9 @@
     </div>
 </div>
 
-<div class="card">
+<div class="card catalog-overview" id="catalog-overview" tabindex="-1">
     <div class="card-header">
-        <h4 class="card-title mb-0">Resumen por grupo contable</h4>
+        <h2 class="h4 card-title mb-0">Resumen por grupo contable</h2>
     </div>
     <div class="card-body">
         <div class="row g-3">
@@ -95,7 +121,7 @@
                                     @endif
                                 </div>
                             </div>
-                            <span class="badge badge-soft-primary">{{ $group['active_count'] }}/{{ $group['count'] }}</span>
+                            <span class="badge badge-soft-primary" title="Activas del grupo">{{ $group['active_count'] }}/{{ $group['count'] }}<span class="visually-hidden"> activas</span></span>
                         </div>
                         <div class="d-flex flex-wrap gap-1">
                             @forelse ($group['colors'] as $color)
@@ -117,13 +143,13 @@
 
 <div class="row g-3">
     <div class="col-xl-7">
-        <div class="card h-100">
+        <div class="card h-100 catalog-suggestions" id="catalog-suggestions" tabindex="-1">
             <div class="card-header">
-                <h4 class="card-title mb-0">Categorías generales sugeridas</h4>
+                <h2 class="h4 card-title mb-0">Categorías generales sugeridas</h2>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover mb-0">
+                    <table aria-label="Categorías sugeridas" class="table table-hover mb-0">
                         <thead>
                             <tr>
                                 <th>Categoría</th>
@@ -152,7 +178,7 @@
                                         <span class="rounded-circle d-inline-block me-2" style="width: 12px; height: 12px; background: {{ $suggestion['color'] }}"></span>
                                         {{ $suggestion['color'] }}
                                     </td>
-                                    <td style="min-width: 260px;">{{ $suggestion['keywords'] }}</td>
+                                    <td style="min-width: 260px;">{{ str_replace(',', ', ', $suggestion['keywords']) }}</td>
                                     <td class="text-end">
                                         @if ($suggestion['exists'])
                                             <span class="badge bg-success-subtle text-success">Ya existe</span>
@@ -166,7 +192,7 @@
                                                 <input type="hidden" name="keywords" value="{{ $suggestion['keywords'] }}">
                                                 <input type="hidden" name="is_san_juan" value="{{ $suggestion['is_san_juan'] ? 1 : 0 }}">
                                                 <input type="hidden" name="is_rent" value="{{ $suggestion['is_rent'] ? 1 : 0 }}">
-                                                <button type="submit" class="btn btn-sm btn-outline-primary">
+                                                <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="Crear categoría {{ $suggestion['name'] }}">
                                                     <i data-lucide="plus" class="me-1"></i>Crear
                                                 </button>
                                             </form>
@@ -182,13 +208,13 @@
     </div>
 
     <div class="col-xl-5">
-        <div class="card h-100">
+        <div class="card h-100 catalog-merge" id="catalog-merge" tabindex="-1">
             <div class="card-header">
-                <h4 class="card-title mb-0">Posibles categorías repetidas</h4>
+                <h2 class="h4 card-title mb-0">Posibles categorías repetidas</h2>
             </div>
             <div class="card-body">
                 <p class="text-muted">
-                    Este bloque avisa y permite unificar solo cuando presionas un botón. El historial se mueve a la categoría destino y las categorías origen quedan inactivas.
+                    Elige qué categoría conservar. El historial se mueve a la categoría destino y las categorías de origen quedan inactivas. También se conservan los límites de gasto.
                 </p>
 
                 @if ($duplicateCategoryGroups->isEmpty() && $similarCategoryPairs->isEmpty())
@@ -201,7 +227,7 @@
                         <div class="d-flex flex-wrap gap-2">
                             @foreach ($group as $category)
                                 <span class="badge bg-warning-subtle text-warning">
-                                    {{ $category->name }} / {{ $category->type }}
+                                    {{ $category->name }} · {{ $category->group ?: 'Sin grupo' }}{{ $category->is_active ? '' : ' · Inactiva' }}
                                 </span>
                             @endforeach
                         </div>
@@ -214,7 +240,7 @@
                                         <input type="hidden" name="source_category_ids[]" value="{{ $sourceCategory->id }}">
                                     @endforeach
                                     <button type="submit" class="btn btn-sm btn-outline-warning">
-                                        Unificar en {{ $targetCategory->name }}
+                                        Unificar en {{ $targetCategory->name }} · {{ $targetCategory->group ?: 'Sin grupo' }}
                                     </button>
                                 </form>
                             @endforeach
@@ -226,8 +252,8 @@
                     <div class="border rounded p-2 mb-2">
                         <div class="fw-semibold mb-1">{{ $pair['reason'] }}</div>
                         <div class="d-flex flex-wrap gap-2">
-                            <span class="badge bg-info-subtle text-info">{{ $pair['left']->name }}</span>
-                            <span class="badge bg-info-subtle text-info">{{ $pair['right']->name }}</span>
+                            <span class="badge bg-info-subtle text-info">{{ $pair['left']->name }}{{ $pair['left']->is_active ? '' : ' · Inactiva' }}</span>
+                            <span class="badge bg-info-subtle text-info">{{ $pair['right']->name }}{{ $pair['right']->is_active ? '' : ' · Inactiva' }}</span>
                         </div>
                         <div class="d-flex flex-wrap gap-2 mt-2">
                             <form method="POST" action="{{ route('finance.categories.merge', $pair['left']) }}" class="d-inline" onsubmit="return confirm('Se moverá el historial a la categoría destino y la categoría origen quedará inactiva. ¿Continuar?')">
@@ -254,13 +280,13 @@
     </div>
 </div>
 
-<div class="card">
+<div class="card catalog-editor" id="catalog-edit" tabindex="-1">
     <div class="card-header">
-        <h4 class="card-title mb-0">Catálogo</h4>
+        <h2 class="h4 card-title mb-0">Catálogo</h2>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0">
+            <table aria-label="Editar categorías" class="table table-hover mb-0">
                 <thead>
                     <tr>
                         <th>Categoría</th>
@@ -270,7 +296,7 @@
                         <th>Palabras clave</th>
                         <th>Marcas</th>
                         <th>Estado</th>
-                        <th class="text-end"></th>
+                        <th class="text-end"><span class="visually-hidden">Acciones</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -278,60 +304,68 @@
                         @php
                             $formId = 'category-form-' . $category->id;
                         @endphp
-                        <tr>
-                            <td style="min-width: 220px;">
+                        <tr data-catalog-row="{{ $category->id }}">
+                            <td class="catalog-name" style="min-width: 220px;">
+                                <label class="catalog-label" for="{{ $formId }}_name" hidden>Categoría</label>
                                 <form id="{{ $formId }}" method="POST" action="{{ route('finance.categories.update', $category) }}">
                                     @csrf
                                     @method('PUT')
+                                    <input type="hidden" name="_catalog_id" value="{{ $category->id }}">
                                     <input type="hidden" name="is_san_juan" value="0">
                                     <input type="hidden" name="is_rent" value="0">
                                     <input type="hidden" name="is_active" value="0">
                                 </form>
-                                <input form="{{ $formId }}" type="text" name="name" class="form-control form-control-sm" value="{{ $category->name }}" required>
+                                <input form="{{ $formId }}" id="{{ $formId }}_name" type="text" name="name" class="form-control form-control-sm" value="{{ $rowValue($category, 'name') }}" required>
                             </td>
-                            <td style="min-width: 150px;">
-                                <select form="{{ $formId }}" name="type" class="form-select form-select-sm" required>
-                                    <option value="expense" @selected($category->type === 'expense')>Egreso</option>
-                                    <option value="income" @selected($category->type === 'income')>Ingreso</option>
-                                    <option value="yield" @selected($category->type === 'yield')>Rendimiento</option>
+                            <td class="catalog-type" style="min-width: 150px;">
+                                <label class="catalog-label" for="{{ $formId }}_type" hidden>Tipo</label>
+                                <select form="{{ $formId }}" id="{{ $formId }}_type" name="type" class="form-select form-select-sm" required>
+                                    <option value="expense" @selected($rowValue($category, 'type') === 'expense')>Egreso</option>
+                                    <option value="income" @selected($rowValue($category, 'type') === 'income')>Ingreso</option>
+                                    <option value="yield" @selected($rowValue($category, 'type') === 'yield')>Rendimiento</option>
                                 </select>
                             </td>
-                            <td style="min-width: 160px;">
-                                <input form="{{ $formId }}" type="text" name="group" class="form-control form-control-sm" value="{{ $category->group }}">
+                            <td class="catalog-group" style="min-width: 160px;">
+                                <label class="catalog-label" for="{{ $formId }}_group" hidden>Grupo</label>
+                                <input form="{{ $formId }}" id="{{ $formId }}_group" type="text" name="group" class="form-control form-control-sm" value="{{ $rowValue($category, 'group') }}">
                             </td>
-                            <td style="min-width: 90px;">
-                                <input form="{{ $formId }}" type="color" name="color" class="form-control form-control-color form-control-sm w-100" value="{{ $category->color ?: '#4d5761' }}">
+                            <td class="catalog-color" style="min-width: 90px;">
+                                <label class="catalog-label" for="{{ $formId }}_color" hidden>Color</label>
+                                <input form="{{ $formId }}" id="{{ $formId }}_color" type="color" name="color" class="form-control form-control-color form-control-sm w-100" value="{{ $rowValue($category, 'color') ?: '#4d5761' }}">
                             </td>
-                            <td style="min-width: 260px;">
-                                <input form="{{ $formId }}" type="text" name="keywords" class="form-control form-control-sm" value="{{ $category->keywords }}">
+                            <td class="catalog-keywords" style="min-width: 260px;">
+                                <label class="catalog-label" for="{{ $formId }}_keywords" hidden>Palabras clave</label>
+                                <input form="{{ $formId }}" id="{{ $formId }}_keywords" type="text" name="keywords" class="form-control form-control-sm" value="{{ $rowValue($category, 'keywords') }}">
                             </td>
-                            <td style="min-width: 170px;">
+                            <td class="catalog-flags" style="min-width: 170px;">
+                                <span class="catalog-label" hidden>Marcas</span>
                                 <div class="d-flex flex-wrap gap-3">
                                     <div class="form-check">
-                                        <input form="{{ $formId }}" class="form-check-input" type="checkbox" name="is_san_juan" value="1" id="category-snj-{{ $category->id }}" @checked($category->is_san_juan)>
+                                        <input form="{{ $formId }}" class="form-check-input" type="checkbox" name="is_san_juan" value="1" id="category-snj-{{ $category->id }}" @checked($rowValue($category, 'is_san_juan'))>
                                         <label class="form-check-label" for="category-snj-{{ $category->id }}">SNJ</label>
                                     </div>
                                     <div class="form-check">
-                                        <input form="{{ $formId }}" class="form-check-input" type="checkbox" name="is_rent" value="1" id="category-rent-{{ $category->id }}" @checked($category->is_rent)>
+                                        <input form="{{ $formId }}" class="form-check-input" type="checkbox" name="is_rent" value="1" id="category-rent-{{ $category->id }}" @checked($rowValue($category, 'is_rent'))>
                                         <label class="form-check-label" for="category-rent-{{ $category->id }}">Renta</label>
                                     </div>
                                 </div>
                             </td>
-                            <td style="min-width: 120px;">
+                            <td class="catalog-status" style="min-width: 120px;">
+                                <span class="catalog-label" hidden>Estado</span>
                                 <div class="form-check form-switch">
-                                    <input form="{{ $formId }}" class="form-check-input" type="checkbox" name="is_active" value="1" id="category-active-{{ $category->id }}" @checked($category->is_active)>
-                                    <label class="form-check-label" for="category-active-{{ $category->id }}">{{ $category->is_active ? 'Activa' : 'Inactiva' }}</label>
+                                    <input form="{{ $formId }}" class="form-check-input" type="checkbox" name="is_active" value="1" id="category-active-{{ $category->id }}" @checked($rowValue($category, 'is_active'))>
+                                    <label class="form-check-label" for="category-active-{{ $category->id }}">{{ $rowValue($category, 'is_active') ? 'Activa' : 'Inactiva' }}</label>
                                 </div>
                             </td>
-                            <td class="text-end">
+                            <td class="catalog-actions text-end">
                                 <div class="d-inline-flex align-items-center gap-2">
-                                    <button form="{{ $formId }}" type="submit" class="btn btn-sm btn-success" title="Guardar categoría">
-                                        <i data-lucide="save"></i>
+                                    <button form="{{ $formId }}" type="submit" class="btn btn-sm btn-success" title="Guardar categoría" aria-label="Guardar categoría {{ $category->name }}">
+                                        <i data-lucide="save" aria-hidden="true"></i><span class="catalog-action" hidden>Guardar</span>
                                     </button>
                                     <form method="POST" action="{{ route('finance.categories.destroy', $category) }}" class="d-inline">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar o desactivar categoría">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar o desactivar categoría" aria-label="Eliminar o desactivar categoría {{ $category->name }}">
                                             <i data-lucide="trash-2"></i>
                                         </button>
                                     </form>
@@ -344,4 +378,9 @@
         </div>
     </div>
 </div>
+</div>
+@endsection
+
+@section('scripts')
+    @include('finance.partials.catalog-interactions')
 @endsection

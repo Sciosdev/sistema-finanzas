@@ -42,7 +42,7 @@ class MovementController extends Controller
 
         $filtered = Movement::query()
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->when($request->query('type'), fn ($query, $type) => $query->where('movement_type', $type))
             ->when($request->filled('account_id'), fn ($query) => $query->where('account_id', (int) $request->query('account_id')))
             ->when($request->filled('category_id'), fn ($query) => $query->where('category_id', (int) $request->query('category_id')))
@@ -114,7 +114,7 @@ class MovementController extends Controller
 
         $movements = Movement::with(['account', 'category', 'person'])
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->when($request->query('type'), fn ($query, $type) => $query->where('movement_type', $type))
             ->when(trim((string) $request->query('q')) !== '', function ($query) use ($request) {
                 $search = trim((string) $request->query('q'));
@@ -208,13 +208,25 @@ class MovementController extends Controller
 
         $accounts = $this->accountsFor($user);
 
+        $categories = $this->categoriesFor($user);
+        $people = $this->peopleFor($user);
+        $movement->load(['account', 'category', 'person']);
+
+        // Conservar las referencias históricas al editar sin ofrecerlas en altas nuevas.
+        foreach (['account' => $accounts, 'category' => $categories, 'person' => $people] as $relation => $options) {
+            $selected = $movement->getRelation($relation);
+            if ($selected && $selected->user_id === $user->id && ! $selected->is_active) {
+                $options->push($selected);
+            }
+        }
+
         return view('finance.movements.edit', [
-            'movement' => $movement->load(['account', 'category', 'person']),
+            'movement' => $movement,
             'monthValue' => $monthValue,
             'returnTo' => $returnTo,
             'accounts' => $accounts,
-            'categories' => $this->categoriesFor($user),
-            'people' => $this->peopleFor($user),
+            'categories' => $categories,
+            'people' => $people,
             'expectedBalances' => $this->cutSuggestions->expectedBalances($user, $accounts, today()),
         ]);
     }
@@ -332,8 +344,7 @@ class MovementController extends Controller
     }
 
     /**
-     * Devuelve una ruta interna segura (relativa, dentro de movimientos) para
-     * conservar filtros/página, evitando open redirects a sitios externos.
+     * Conserva filtros y página de Movimientos o devuelve al listado de origen.
      */
     private function safeMovementsReturnTo(Request $request, ?string $returnTo): string
     {
@@ -361,6 +372,18 @@ class MovementController extends Controller
         $path = $parts['path'] ?? '';
         $movementsPath = parse_url($fallback, PHP_URL_PATH) ?: '/finanzas/movimientos';
 
+        if ($path === parse_url(route('finance.pending.index'), PHP_URL_PATH)) {
+            return route('finance.pending.index');
+        }
+
+        if ($path === parse_url(route('finance.monthly-review.index'), PHP_URL_PATH)) {
+            parse_str($parts['query'] ?? '', $params);
+            $month = $params['month'] ?? null;
+
+            return route('finance.monthly-review.index', is_string($month) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $month)
+                ? ['month' => $month] : []);
+        }
+
         if (! str_starts_with($path, $movementsPath)) {
             return $fallback;
         }
@@ -380,7 +403,7 @@ class MovementController extends Controller
 
         $movements = Movement::with(['account', 'category', 'person'])
             ->where('user_id', $user->id)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->when($request->query('type'), fn ($query, $type) => $query->where('movement_type', $type))
             ->when($request->boolean('only_without_category'), fn ($query) => $query->whereNull('category_id'))
             ->when($request->boolean('only_unknown'), fn ($query) => $query->where('is_unknown', true))

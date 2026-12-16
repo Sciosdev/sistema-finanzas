@@ -60,10 +60,8 @@ class ExpectedIncomeController extends Controller
         $pendingTotal = round($openIncomes->where('exclude_from_forecast', false)->sum('amount_due'), 2);
         $excludedTotal = round($openIncomes->where('exclude_from_forecast', true)->sum('amount_due'), 2);
 
-        $incomeMovements = Movement::with(['account', 'category', 'person'])
-            ->where('user_id', $user->id)
-            ->where('movement_type', 'income')
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+        $incomeMovements = $this->incomeMovementCandidates($user->id)
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->orderByDesc('happened_on')
             ->orderByDesc('id')
             ->get();
@@ -267,6 +265,17 @@ class ExpectedIncomeController extends Controller
             ->with('success', "Ingresos agregados: {$copied}. Ya existentes en el mes: {$skipped}.");
     }
 
+    private function incomeMovementCandidates(int $userId)
+    {
+        return Movement::with(['account', 'category', 'person'])
+            ->select('finance_movements.*')
+            ->addSelect(['applied_amount' => ExpectedIncomePayment::selectRaw('sum(amount_applied)')
+                ->whereColumn('movement_id', 'finance_movements.id')
+                ->where('user_id', $userId)])
+            ->where('user_id', $userId)
+            ->where('movement_type', 'income');
+    }
+
     public function link(Request $request, ExpectedIncome $income)
     {
         abort_unless($income->user_id === $request->user()->id, 403);
@@ -276,10 +285,8 @@ class ExpectedIncomeController extends Controller
 
         [$start, $end] = $this->summaryService->monthRange($income->period_month->format('Y-m'));
 
-        $movements = Movement::with(['account', 'category', 'person'])
-            ->where('user_id', $user->id)
-            ->where('movement_type', 'income')
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+        $movements = $this->incomeMovementCandidates($user->id)
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->orderByDesc('happened_on')
             ->orderByDesc('id')
             ->get()
@@ -498,7 +505,7 @@ class ExpectedIncomeController extends Controller
             ->where('user_id', $user->id)
             ->where('movement_type', 'income')
             ->where('is_rent', true)
-            ->whereBetween('happened_on', [$start->toDateString(), $end->toDateString()])
+            ->whereBetween('happened_on', [$start->toDateString(), $end->copy()->endOfDay()->toDateTimeString()])
             ->get();
 
         $rentalRows = RentalContract::with('person')

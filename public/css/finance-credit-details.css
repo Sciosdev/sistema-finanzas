@@ -1,0 +1,295 @@
+/* La tarjeta puede llegar al abrir el detalle o en la página completa.
+   Ambos caminos conservan los formularios y los controles de Clásico. */
+html[data-finance-appearance="orbita"] .finance-credits {
+    :is(.finance-credit-card, .credit-adjustment) {
+        container: credit-forms / inline-size;
+        --credit-gap: clamp(14px, 1.4vw, 22px);
+        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
+        scroll-margin-top: 94px;
+
+        [tabindex="-1"], :is(input, select, textarea, button, summary) { scroll-margin-block: 94px; }
+        :is([data-credit-payment], [data-credit-installment]):focus {
+            outline: 2px solid var(--ob-focus);
+            outline-offset: -2px;
+        }
+        :is(.row, .d-flex, .d-inline-flex) > * { min-width: 0; }
+        :is(.form-control, .form-select, .btn) {
+            min-width: 0;
+            max-width: 100%;
+            min-height: 40px;
+            font-size: .875rem;
+        }
+        input.form-control[type="month"] { max-width: 100% !important; }
+        .btn { white-space: normal; }
+        .btn-success, .btn-outline-info, .btn-outline-warning {
+            background: var(--ob-paper);
+            color: var(--ob-ink);
+            border-color: var(--ob-stroke);
+            box-shadow: var(--ob-lift);
+            &:hover { background: var(--ob-inset); }
+        }
+        .btn-outline-danger {
+            color: var(--ob-danger);
+            border-color: var(--ob-stroke);
+            &:hover { background: color-mix(in srgb, var(--ob-danger) 9%, var(--ob-paper)); }
+        }
+        :is(.text-success, .text-warning, .text-info, .text-danger) { color: var(--ob-ink) !important; }
+        .badge {
+            max-width: 100%;
+            white-space: normal;
+            font-size: .8rem;
+            line-height: 1.35;
+            font-weight: 540;
+            color: var(--ob-ink) !important;
+            background: var(--ob-soft) !important;
+            border-radius: .75rem;
+            padding: .4rem .7rem;
+        }
+        .alert-info {
+            background: var(--ob-soft);
+            border-color: var(--ob-stroke);
+            color: var(--ob-ink);
+        }
+        .table { min-width: 0 !important; }
+        .table :is(td, th) { vertical-align: middle; white-space: normal; }
+        .card-title { font-size: 1.2rem; font-weight: 590; }
+        h5 { font-size: 1.05rem; font-weight: 580; }
+    }
+
+    .finance-credit-header {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+        padding: var(--credit-gap);
+        border-bottom: 0;
+        .credit-owner { background: transparent !important; }
+        .credit-due {
+            margin-top: .65rem !important;
+            display: flex;
+            flex-wrap: wrap;
+            gap: .15rem .5rem;
+            color: var(--ob-muted);
+            span { margin: 0 !important; }
+            .text-warning { flex-basis: 100%; font-size: .88rem; }
+        }
+    }
+    .finance-credit-balances {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        .badge {
+            background: transparent !important;
+            color: var(--ob-muted) !important;
+            font-size: .78rem;
+            text-align: start;
+            padding: .45rem .65rem;
+            span {
+                display: block;
+                font-size: 1.06rem;
+                letter-spacing: -.025em;
+                color: var(--ob-ink);
+                margin-top: .18rem;
+            }
+        }
+        .badge-soft-warning {
+            order: -1;
+            background: var(--ob-panel) !important;
+            color: #e2e4e8 !important;
+            span { color: white; }
+        }
+        [data-credit-open] { padding-inline: .55rem; }
+    }
+    .finance-credit-details {
+        > summary {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .6rem;
+            padding: .88rem var(--credit-gap);
+            color: var(--ob-ink);
+            font-weight: 550 !important;
+            list-style: none;
+            &::-webkit-details-marker { display: none; }
+            &::after {
+                content: "";
+                flex: none;
+                width: .56rem;
+                height: .56rem;
+                border: solid currentColor;
+                border-width: 0 1.5px 1.5px 0;
+                margin-right: .4rem;
+                transform: rotate(45deg);
+            }
+        }
+        &[open] > summary {
+            background: var(--ob-soft);
+            &::after { transform: rotate(225deg); }
+        }
+        &:not([open]) > summary { border-radius: 0 0 var(--bs-card-inner-border-radius) var(--bs-card-inner-border-radius); }
+        [data-credit-detail-content] > .card-body:not(.p-0) { padding: var(--credit-gap); }
+        [data-credit-retry], [data-credit-fallback] { margin-bottom: .5rem; }
+        .credit-shortcuts > a[hidden] { display: inline-flex !important; align-items: center; }
+        .credit-shortcuts > form:last-child { margin-inline-start: auto; }
+        .credit-subheading[hidden], .credit-outgoing[hidden] { display: block !important; }
+        .credit-subheading { margin-bottom: 1rem; }
+        .credit-editor form:first-of-type { padding-bottom: 1.15rem; border-bottom: 1px solid var(--ob-stroke); }
+        .credit-editor form[id] > :not(.col-12) { width: 25%; }
+        .credit-editor form[id] > .d-flex { margin-left: auto; }
+        .credit-free {
+            .credit-cash-label[hidden] { display: inline !important; }
+            .d-flex { flex-wrap: wrap; gap: .5rem; }
+            form > .col-12 .btn { margin-left: auto; }
+            a[href="#card-refunds"] { color: var(--ob-ink); text-decoration: underline; text-underline-offset: 3px; }
+        }
+    }
+
+    /* Una fila por cuota, con el mismo form externo para fecha y registro. */
+    .credit-installments {
+        .credit-subheading { margin: var(--credit-gap) var(--credit-gap) 0; }
+        .table, tbody { display: block; width: 100%; }
+        thead { display: none; }
+        tbody tr {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: .8rem;
+            padding: var(--credit-gap);
+            border-bottom: 1px solid var(--ob-stroke);
+            &:last-child { border-bottom: 0; }
+        }
+        td[data-credit-label] {
+            display: block;
+            min-width: 0 !important;
+            padding: 0;
+            border: 0;
+            text-align: start !important;
+            box-shadow: none;
+            &::before {
+                content: attr(data-credit-label);
+                display: block;
+                color: var(--ob-muted);
+                font-size: .78rem;
+                font-weight: 520;
+                margin-bottom: .32rem;
+            }
+            &:first-child {
+                grid-column: 1 / -1;
+                font-weight: 590;
+                &::before { display: inline; margin-right: .35rem; font: inherit; color: inherit; }
+            }
+            &[data-credit-label="Pendiente"] .fw-semibold { font-size: 1.12rem; }
+            &[data-credit-label="Notas"] { grid-column: span 3; }
+            &:last-child {
+                grid-column: 1 / -1;
+                &::before { display: none; }
+                > div {
+                    width: 100%;
+                    flex-wrap: wrap;
+                    align-items: end !important;
+                }
+            }
+        }
+        .credit-register {
+            display: grid;
+            grid-template-columns: minmax(9rem, 1fr) auto;
+            gap: .3rem .6rem;
+            margin-inline-start: auto;
+            .credit-outgoing { grid-column: 1 / -1; font-size: .8rem; font-weight: 520; }
+            select { margin-bottom: 0 !important; }
+        }
+        .finance-mobile-row .badge-soft-success { background: color-mix(in srgb, var(--ob-accent) 25%, var(--ob-paper)) !important; }
+        .credit-mobile-actions {
+            flex-wrap: wrap;
+            > * { flex: 1 1 auto; }
+            > form button { width: 100%; }
+            .credit-register { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr); }
+        }
+    }
+    .credit-adjustment {
+        .card-header, .card-body { padding: var(--credit-gap); }
+        .card-header p, [data-correction-preview] { max-width: 80ch; }
+        .credit-refund-history :is(td, th) { padding: .8rem; }
+        .credit-candidates {
+            border: 1px solid var(--ob-stroke);
+            border-radius: 1rem;
+            input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
+            :is(td, th) { padding: .7rem; }
+            [data-correction-row]:has(input:checked) { background: var(--ob-soft); }
+        }
+        .border-bottom .d-flex { flex-wrap: wrap; }
+    }
+    @container credit-forms (max-width: 1080px) {
+        .finance-credit-header { grid-template-columns: minmax(0, 1fr); }
+        .finance-credit-balances { grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); }
+        .finance-credit-details .credit-free > .row > div { width: 100%; }
+        .credit-installments tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .credit-installments .credit-register { margin-inline-start: 0; }
+    }
+    @container credit-forms (max-width: 880px) {
+        .finance-credit-details .credit-editor form[id] > :not(.col-12) { width: 33.3333%; }
+        .credit-adjustment form.row > :not(.col-12), .credit-adjustment form > .row > :not(.col-12) { width: 50%; }
+        .credit-refund-history {
+            table, tbody { display: block; }
+            thead { display: none; }
+            tr {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 1rem;
+                padding: var(--credit-gap);
+                border-bottom: 1px solid var(--ob-stroke);
+            }
+            td[data-credit-label] {
+                display: block;
+                padding: 0;
+                border: 0;
+                white-space: normal !important;
+                text-align: start !important;
+                &:not(:last-child)::before {
+                    display: block;
+                    content: attr(data-credit-label);
+                    color: var(--ob-muted);
+                    font-weight: 520;
+                    margin-bottom: .25rem;
+                    font-size: .78rem;
+                }
+                &:last-child { align-self: end; }
+            }
+            td[colspan] { grid-column: 1 / -1; }
+        }
+    }
+    @container credit-forms (max-width: 620px) {
+        .finance-credit-balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .finance-credit-details .credit-editor form[id] > :not(.col-12) { width: 50%; }
+        .finance-credit-details .credit-shortcuts > * { width: 100%; }
+        .finance-credit-details .credit-shortcuts :is(a, .btn) { width: 100%; justify-content: center; }
+        .credit-installments tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .credit-installments tbody tr td[data-credit-label="Notas"] { grid-column: 1 / -1 !important; }
+        .credit-candidates {
+            table, tbody { display: block; }
+            thead { display: none; }
+            tr:not([hidden]) {
+                display: grid;
+                grid-template-columns: 1.9rem minmax(0, 1fr) minmax(0, 35%);
+                align-items: center;
+                padding: .75rem;
+                border-bottom: 1px solid var(--ob-stroke);
+                gap: .3rem;
+            }
+            td[data-credit-label] { display: block; border: 0; padding: 0; }
+            td:first-child { grid-row: span 2; }
+            td:nth-child(3) { grid-area: 2 / 2; font-size: .8rem; color: var(--ob-muted); }
+            td:last-child { grid-area: 1 / 3 / 3 / 4; font-weight: 600; }
+        }
+    }
+    @container credit-forms (max-width: 480px) {
+        .finance-credit-details .credit-editor form[id] > :not(.col-12),
+        .finance-credit-details .credit-editor .col-auto,
+        .credit-adjustment form.row > :not(.col-12), .credit-adjustment form > .row > :not(.col-12) { width: 100%; }
+        .finance-credit-details .credit-editor .btn, .credit-free form > .col-12 .btn,
+        .credit-adjustment .btn { width: 100%; }
+        .credit-refund-history tr { grid-template-columns: minmax(0, 1fr); }
+        .credit-installments .finance-mobile-row .col-6:has(input:is([type="date"], [type="month"])) { width: 100%; }
+    }
+    @media (max-width: 767.98px), (pointer: coarse) {
+        :is(.finance-credit-card, .credit-adjustment) :is(.form-control, .form-select, .btn) { min-height: 44px; }
+        :is(.finance-credit-card, .credit-adjustment) :is(.form-control, .form-select) { font-size: 1rem; }
+    }
+}

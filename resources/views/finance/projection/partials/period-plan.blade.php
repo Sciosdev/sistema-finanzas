@@ -18,7 +18,7 @@
     $currentWeek = $we['current_week'] ?? null;
 @endphp
 
-<div class="card border-primary mb-3">
+<div class="card border-primary mb-3 plan-period-card">
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
             <h4 class="card-title mb-0">Plan por periodos</h4>
@@ -33,11 +33,16 @@
         <span class="badge badge-soft-primary align-self-start">Saldo inicial: {{ $money($ppMeta['starting_balance'] ?? 0) }}</span>
     </div>
     <div class="card-body">
+        <nav class="plan-jumps" aria-label="Contenido del plan" hidden>
+            <a href="#plan-cronograma">Cronograma de crédito</a>
+            <a href="#plan-sobres">Sobres semanales</a>
+            <a href="#plan-recomendado">Plan recomendado</a>
+        </nav>
 
         {{-- ============ 1. Pista por periodos (motor de periodos) ============ --}}
         <h5 class="mb-2">Pista de efectivo por tramos</h5>
-        <div class="table-responsive mb-3">
-            <table class="table table-sm align-middle mb-0">
+        <div class="table-responsive mb-3 plan-segments">
+            <table data-plan-width="normal" class="table table-sm align-middle mb-0">
                 <thead>
                     <tr class="text-muted small">
                         <th>Tramo</th>
@@ -52,24 +57,24 @@
                 <tbody>
                     @forelse ($pp['segments'] ?? [] as $segment)
                         <tr>
-                            <td>
+                            <td data-plan-column="Tramo">
                                 <div class="fw-semibold">{{ $segment['start_date'] }} → {{ $segment['end_date'] }}</div>
                                 <div class="text-muted small">{{ $segment['quincena_label'] }}</div>
                             </td>
-                            <td class="text-end">{{ $money($segment['opening_balance']) }}</td>
-                            <td class="text-end {{ $segment['income_total'] > 0 ? 'text-success' : 'text-muted' }}">
+                            <td data-plan-column="Apertura" class="text-end">{{ $money($segment['opening_balance']) }}</td>
+                            <td data-plan-column="Ingreso" class="text-end {{ $segment['income_total'] > 0 ? 'text-success' : 'text-muted' }}">
                                 {{ $segment['income_total'] > 0 ? '+' . $money($segment['income_total']) : '—' }}
                             </td>
-                            <td class="text-end {{ $segment['cash_flows_total'] > 0 ? 'text-danger' : 'text-muted' }}">
+                            <td data-plan-column="Flujos" class="text-end {{ $segment['cash_flows_total'] > 0 ? 'text-danger' : 'text-muted' }}">
                                 {{ $segment['cash_flows_total'] > 0 ? '-' . $money($segment['cash_flows_total']) : '—' }}
                             </td>
-                            <td class="text-end {{ $segment['card_charges_total'] > 0 ? 'text-warning' : 'text-muted' }}">
+                            <td data-plan-column="Tarjeta" class="text-end {{ $segment['card_charges_total'] > 0 ? 'text-warning' : 'text-muted' }}">
                                 {{ $segment['card_charges_total'] > 0 ? '-' . $money($segment['card_charges_total']) : '—' }}
                             </td>
-                            <td class="text-end {{ $segment['credit_due_total'] > 0 ? 'text-danger' : 'text-muted' }}">
+                            <td data-plan-column="Crédito" class="text-end {{ $segment['credit_due_total'] > 0 ? 'text-danger' : 'text-muted' }}">
                                 {{ $segment['credit_due_total'] > 0 ? '-' . $money($segment['credit_due_total']) : '—' }}
                             </td>
-                            <td class="text-end fw-semibold {{ ($segment['cushion_ok'] ?? true) ? 'text-success' : 'text-danger' }}">
+                            <td data-plan-column="Cierre" class="text-end fw-semibold {{ ($segment['cushion_ok'] ?? true) ? 'text-success' : 'text-danger' }}">
                                 {{ $money($segment['closing_balance']) }}
                             </td>
                         </tr>
@@ -89,7 +94,7 @@
         @endif
 
         {{-- ============ 2. Cronograma de crédito (multi-periodo + spillover) ============ --}}
-        <h5 class="mb-2">Cronograma de crédito</h5>
+        <h5 class="mb-2" id="plan-cronograma" tabindex="-1">Cronograma de crédito</h5>
         <div class="row g-2 mb-3">
             <div class="col-6 col-xl-3">
                 <div class="border rounded p-2 h-100">
@@ -177,12 +182,12 @@
 
         @if (($cs['cushion_dip']['used'] ?? false) && ($cs['cushion_dip']['reponible_by_date'] ?? null))
             <div class="alert alert-warning py-2 small mb-3">
-                Puedes rayar el colchón por {{ $money($cs['cushion_dip']['total']) }}; se repone con el ingreso del {{ $cs['cushion_dip']['reponible_by_date'] }}.
+                Puedes rayar el colchón por {{ $money($cs['cushion_dip']['total']) }}. Se repone con el ingreso del {{ $cs['cushion_dip']['reponible_by_date'] }}.
             </div>
         @endif
 
         {{-- ============ 3. Sobres semanales por categoría ============ --}}
-        <h5 class="mb-2">Sobres semanales para vivir</h5>
+        <h5 class="mb-2" id="plan-sobres" tabindex="-1">Sobres semanales para vivir</h5>
         <div class="row g-2 mb-3">
             <div class="col-6 col-xl-3">
                 <div class="border rounded p-2 h-100">
@@ -219,7 +224,7 @@
                 @endif
             </div>
             <div class="table-responsive mb-2">
-                <table class="table table-sm align-middle mb-0">
+                <table data-plan-width="normal" class="table table-sm align-middle mb-0">
                     <thead>
                         <tr class="text-muted small">
                             <th>Categoría</th>
@@ -231,17 +236,17 @@
                     <tbody>
                         @foreach ($currentWeek['categories'] ?? [] as $cat)
                             <tr>
-                                <td>{{ $cat['category_name'] }} <span class="text-muted small">({{ $cat['weight_percent'] }}%)</span></td>
-                                <td class="text-end">{{ $money($cat['envelope']) }}</td>
-                                <td class="text-end {{ ($cat['over_envelope'] ?? false) ? 'text-danger' : '' }}">{{ $money($cat['spent'] ?? 0) }}</td>
-                                <td class="text-end fw-semibold {{ ($cat['effective_remaining'] ?? 0) <= 0 ? 'text-danger' : 'text-success' }}">{{ $money($cat['effective_remaining'] ?? 0) }}</td>
+                                <td data-plan-column="Categoría">{{ $cat['category_name'] }} <span class="text-muted small">({{ $cat['weight_percent'] }}%)</span></td>
+                                <td data-plan-column="Sobre" class="text-end">{{ $money($cat['envelope']) }}</td>
+                                <td data-plan-column="Gastado" class="text-end {{ ($cat['over_envelope'] ?? false) ? 'text-danger' : '' }}">{{ $money($cat['spent'] ?? 0) }}</td>
+                                <td data-plan-column="Disponible" class="text-end fw-semibold {{ ($cat['effective_remaining'] ?? 0) <= 0 ? 'text-danger' : 'text-success' }}">{{ $money($cat['effective_remaining'] ?? 0) }}</td>
                             </tr>
                         @endforeach
                     </tbody>
                 </table>
             </div>
             @if ($currentWeek['tradeoff_active'] ?? false)
-                <p class="text-muted small mb-2">Ya usaste el tope de esta semana; aunque tengas sobre en otra categoría, mejor ya no gastes para no comerte la otra quincena.</p>
+                <p class="text-muted small mb-2">Ya usaste el tope de esta semana. Aunque tengas sobre en otra categoría, mejor ya no gastes para no comerte la otra quincena.</p>
             @endif
         @endif
 

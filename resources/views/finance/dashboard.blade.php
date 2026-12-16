@@ -1,5 +1,11 @@
 @extends('layouts.vertical', ['title' => 'Finanzas'])
 
+@section('css-after')
+    @if (config('finance.orbita_enabled'))
+        <link rel="stylesheet" href="{{ asset('css/finance-dashboard.css') }}?v={{ config('finance.version') }}">
+    @endif
+@endsection
+
 @section('content')
 @php
     $money = fn ($value) => '$' . number_format((float) $value, 2);
@@ -29,7 +35,7 @@
             return round($x, 2) . ',' . round($y, 2);
         })
         ->implode(' ');
-    $detailKey = request('detail');
+    $detailKey = is_string(request('detail')) ? request('detail') : null;
     $dashboardDetailUrl = fn (string $key) => route('finance.dashboard', ['month' => $summary['month_value'], 'detail' => $key]) . '#indicator-detail';
     $indicatorDetails = [
         'income-real' => [
@@ -73,29 +79,23 @@
         ],
         'real-total-cut' => [
             'title' => 'Saldo real del corte',
-            'amount' => $summary['real_total'],
-            'explanation' => 'Dinero real que reportaste en el último corte: tarjetas más efectivo.',
-            'items' => [
-                ['label' => 'Saldo real en tarjetas', 'value' => $summary['latest_cut'] ? $summary['latest_cut']->cards_amount : 0],
-                ['label' => 'Saldo real en efectivo', 'value' => $summary['latest_cut'] ? $summary['latest_cut']->cash_amount : 0],
-            ],
+            'amount' => $summary['latest_cut'] ? $summary['real_total'] : null,
+            'explanation' => $summary['latest_cut'] ? 'Dinero real que reportaste en el último corte del mes, sumando tarjetas y efectivo.' : 'Sin corte en el mes seleccionado.',
+            'items' => $summary['latest_cut'] ? [
+                ['label' => 'Saldo real en tarjetas', 'value' => $summary['latest_cut']->cards_amount],
+                ['label' => 'Saldo real en efectivo', 'value' => $summary['latest_cut']->cash_amount],
+            ] : [],
         ],
-        'cut-difference' => [
-            'title' => 'Diferencia de conciliación',
-            'amount' => $summary['difference'],
-            'explanation' => 'Compara el saldo proyectado antes de obligaciones contra el saldo real del corte. Si queda en 0, tu corte cuadra.',
-            'items' => [
-                ['label' => 'Saldo proyectado antes de obligaciones', 'value' => $summary['expected_leftover']],
-                ['label' => 'Saldo real del corte', 'value' => -1 * (float) $summary['real_total']],
-            ],
-        ],
+        'cut-difference' => $cutDifferenceDetail,
         'amount-missing' => [
             'title' => 'Saldo disponible después de obligaciones',
             'amount' => $summary['amount_missing'],
-            'explanation' => 'Saldo real del corte menos obligaciones pendientes del mes. Si sale negativo, falta dinero para cubrir lo pendiente.',
-            'items' => [
+            'explanation' => $summary['latest_cut'] ? 'Saldo real del corte menos obligaciones pendientes del mes. Si sale negativo, falta dinero para cubrir lo pendiente.' : 'Sin un corte del mes todavía no se puede calcular el saldo después de obligaciones.',
+            'items' => $summary['latest_cut'] ? [
                 ['label' => 'Saldo real del corte', 'value' => $summary['real_total']],
                 ['label' => 'Obligaciones pendientes', 'value' => -1 * (float) $summary['pending_payments']],
+            ] : [
+                ['label' => 'Obligaciones pendientes', 'value' => $summary['pending_payments']],
             ],
             'obligations' => $summary['next_payments'],
         ],
@@ -121,6 +121,46 @@
 @endphp
 
 <style>
+    #indicator-detail { scroll-margin-top: 90px; }
+    #financeDashboardGrid .finance-monthly-income-chart-scroll {
+        max-width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+    }
+    #financeDashboardGrid .finance-monthly-income-chart { min-width: max-content; }
+    #financeDashboardGrid .dashboard-widget { min-width: 0; }
+    #financeDashboardGrid .dashboard-widget-size-panel { flex-wrap: wrap; }
+    #financeDashboardGrid .dashboard-widget-size-panel .btn { padding-inline: .4rem; }
+    #financeDashboardGrid.is-layout-editing .dashboard-widget > .card { padding-top: 0; }
+    #financeDashboardGrid .dashboard-tools { display: contents; }
+    #financeDashboardGrid.is-layout-editing .dashboard-tools {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .25rem;
+        padding: .5rem;
+        order: -1;
+    }
+    #financeDashboardGrid.is-layout-editing .dashboard-tools > * {
+        position: static;
+        flex-shrink: 0;
+    }
+    #financeDashboardGrid .dashboard-shift { display: none; }
+    #financeDashboardGrid.is-layout-editing .dashboard-shift { display: inline-flex; justify-content: center; }
+    #financeDashboardGrid.is-layout-editing .dashboard-widget-size-panel {
+        max-width: 100%;
+        padding: .15rem;
+        gap: .15rem;
+        margin-right: auto;
+    }
+    #financeDashboardGrid.is-layout-editing .dashboard-widget [class*="dashboard-widget-"]:is(button) {
+        min-width: 32px;
+        height: 34px;
+    }
+    @media (max-width: 767.98px), (pointer: coarse) {
+        #financeDashboardGrid.is-layout-editing .dashboard-widget .dashboard-tools button { min-width: 44px; min-height: 44px; }
+    }
+
     .finance-dashboard-grid .dashboard-widget {
         transition: opacity .15s ease, transform .15s ease, width .15s ease;
     }
@@ -208,9 +248,10 @@
         opacity: 1;
     }
 
-    @media (hover: none) {
-        .dashboard-widget-handle {
-            opacity: .78;
+    @media (hover: none), (max-width: 767.98px) {
+        /* El control de arrastre solo ocupa espacio en la fila de edición. */
+        #financeDashboardGrid:not(.is-layout-editing) .dashboard-widget-handle {
+            display: none;
         }
     }
 
@@ -378,6 +419,7 @@
     $heroNextPayment = $summary['next_payments']->firstWhere('is_pending', true);
 @endphp
 
+<div id="financeSummary">
 <div class="finance-hero card border-0 mb-3" style="--hero-accent: {{ $hero['accent'] }}; --hero-soft: {{ $hero['soft'] }};">
     <div class="card-body d-flex flex-column flex-xl-row align-items-xl-center justify-content-between gap-3">
         <div class="d-flex align-items-center gap-3">
@@ -409,7 +451,7 @@
                      data-countup="{{ $availableTotal ?? 0 }}" data-countup-prefix="$" data-countup-decimals="2">{{ $money($availableTotal ?? 0) }}</div>
             </div>
             <div class="finance-hero-pill">
-                <div class="finance-hero-pill-label text-muted">Próximo pago</div>
+                    <div class="finance-hero-pill-label text-muted">{{ ($heroNextPayment['is_overdue'] ?? false) ? 'Pago vencido' : 'Próximo pago' }}</div>
                 @if ($heroNextPayment)
                     <div class="fw-bold fs-5">{{ $money($heroNextPayment['amount_due']) }}</div>
                     <div class="text-muted small text-truncate" style="max-width: 11rem;">
@@ -424,9 +466,13 @@
     </div>
 </div>
 
-<div class="row align-items-center mb-3">
+<div class="row align-items-center mb-3 summary-heading">
     <div class="col-md-6">
-        <h4 class="mb-0 fw-semibold">Finanzas</h4>
+        <h4 class="mb-0 fw-semibold summary-classic-title">Finanzas</h4>
+        <div class="summary-title" hidden>
+            <h1>Resumen</h1>
+            <span>{{ $heroGreeting }}, {{ $heroName }}</span>
+        </div>
     </div>
     <div class="col-md-6">
         <form method="GET" action="{{ route('finance.dashboard') }}" class="d-flex justify-content-md-end gap-2 flex-wrap">
@@ -436,10 +482,10 @@
             <button class="btn btn-outline-secondary" type="button" id="toggleDashboardAutoLayout" title="Ajuste inteligente" aria-pressed="true">
                 <i data-lucide="wand-sparkles" class="me-1"></i>Auto ajuste
             </button>
-            <button class="btn btn-outline-secondary" type="button" id="resetDashboardOrder" title="Restablecer a distribución de fábrica">
+            <button class="btn btn-outline-secondary" type="button" id="resetDashboardOrder" aria-label="Restablecer distribución" title="Restablecer a distribución de fábrica">
                 <i data-lucide="rotate-ccw"></i>
             </button>
-            <input type="month" name="month" class="form-control" style="max-width: 180px" value="{{ $summary['month_value'] }}">
+            <input type="month" name="month" aria-label="Mes del resumen" class="form-control" style="max-width: 180px" value="{{ $summary['month_value'] }}">
             <button class="btn btn-outline-primary" type="submit">
                 <i data-lucide="calendar-search" class="me-1"></i>Ver
             </button>
@@ -447,8 +493,10 @@
     </div>
 </div>
 
+@includeWhen(config('finance.orbita_enabled'), 'finance.partials.dashboard-overview')
+
 @if ($overduePaymentTotal > 0 || $overdueExpectedTotal > 0)
-    <div class="alert alert-danger border-0 shadow-sm mb-3">
+    <div class="alert alert-danger border-0 shadow-sm mb-3 summary-overdue">
         <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
             <div>
                 <h5 class="alert-heading mb-1">
@@ -475,11 +523,16 @@
     </div>
 @endif
 
+<div class="summary-section" hidden>
+    <h2>Indicadores</h2>
+    <span>{{ $summary['period_label'] }}</span>
+</div>
+<div id="dashboardLayoutNotice" class="small mb-2" role="status" hidden></div>
 <div class="row g-3 justify-content-center finance-dashboard-grid" id="financeDashboardGrid"
      data-save-url="{{ route('finance.dashboard.layout') }}"
      data-csrf="{{ csrf_token() }}"
      data-server-layout='@json($dashboardLayout)'>
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="income-real">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="income-real">
         <div class="card">
             <div class="card-body d-flex align-items-center justify-content-between">
                 <div>
@@ -493,7 +546,7 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="projected-income">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="projected-income">
         <div class="card">
             <div class="card-body d-flex align-items-center justify-content-between">
                 <div>
@@ -507,13 +560,13 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="expenses-real">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="expenses-real">
         <div class="card">
             <div class="card-body d-flex align-items-center justify-content-between">
                 <div>
                     <p class="mb-2 card-title">Egresos reales</p>
                     <h4 class="fw-bold mb-0 text-danger">{{ $money($summary['expenses']) }}</h4>
-                    <small class="text-muted">?: {{ $money($summary['unknown_expenses']) }}</small>
+                    <small class="text-muted">Sin identificar · {{ $money($summary['unknown_expenses']) }}</small>
                 </div>
                 <i data-lucide="arrow-up-circle" class="fs-32 text-danger"></i>
             </div>
@@ -521,7 +574,7 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="expected-leftover">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="expected-leftover">
         <div class="card">
             <div class="card-body d-flex align-items-center justify-content-between">
                 <div>
@@ -535,7 +588,7 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="real-total-cut">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="real-total-cut">
         <div class="card">
             <div class="card-body d-flex align-items-center justify-content-between">
                 <div>
@@ -551,7 +604,7 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="cut-difference">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="cut-difference">
         <div class="card">
             <div class="card-body">
                 <p class="mb-2 card-title">Diferencia de conciliación</p>
@@ -563,7 +616,7 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="amount-missing">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="amount-missing">
         <div class="card">
             <div class="card-body">
                 <p class="mb-2 card-title">Saldo disponible después de obligaciones</p>
@@ -575,7 +628,7 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="san-juan-expenses">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="san-juan-expenses">
         <div class="card">
             <div class="card-body">
                 <p class="mb-2 card-title">Egresos San Juan</p>
@@ -585,7 +638,7 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="san-juan-profit">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="san-juan-profit">
         <div class="card">
             <div class="card-body">
                 <p class="mb-2 card-title">Utilidad San Juan</p>
@@ -596,7 +649,7 @@
     </div>
 
     @if ($creditLine['has_limits'])
-        <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="credit-available">
+        <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="credit-available">
             <div class="card">
                 <div class="card-body d-flex align-items-center justify-content-between">
                     <div>
@@ -611,7 +664,7 @@
         </div>
     @endif
 
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="pending-summary">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="pending-summary">
         <div class="card">
             <div class="card-body d-flex align-items-center justify-content-between">
                 <div>
@@ -631,7 +684,7 @@
             : null;
         $savingsPositive = ($savingsRate ?? 0) >= 0;
     @endphp
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="savings-rate">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="savings-rate">
         <div class="card">
             <div class="card-body">
                 <p class="mb-2 card-title">Tasa de ahorro del mes</p>
@@ -664,7 +717,7 @@
         $incomeCmp = $cmpFormat($monthComparison['income_change'], true);
         $expenseCmp = $cmpFormat($monthComparison['expenses_change'], false);
     @endphp
-    <div class="col-xl-3 col-md-6 dashboard-widget" data-dashboard-widget="month-comparison">
+    <div class="col-xl-3 col-md-6 dashboard-widget dashboard-metric" data-dashboard-widget="month-comparison">
         <div class="card">
             <div class="card-body">
                 <p class="mb-2 card-title">Vs {{ $monthComparison['previous_label'] }}</p>
@@ -685,11 +738,12 @@
     </div>
 
     @if ($selectedIndicator)
-        <div class="col-12 dashboard-widget" data-dashboard-widget="indicator-detail" id="indicator-detail">
+        <div class="col-12 dashboard-widget" data-dashboard-widget="indicator-detail" id="indicator-detail" tabindex="-1">
             <div class="card border-primary">
                 <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div>
                         <h4 class="card-title mb-1">Detalle del indicador: {{ $selectedIndicator['title'] }}</h4>
+                        <p class="small mb-1" data-temporary-detail hidden>Vista temporal. Este detalle sigue oculto en tu distribución.</p>
                         <p class="text-muted mb-0">{{ $selectedIndicator['explanation'] }}</p>
                     </div>
                     <span class="badge badge-soft-primary fs-6">{{ $selectedIndicator['amount'] === null ? '-' : $money($selectedIndicator['amount']) }}</span>
@@ -886,32 +940,36 @@
         </div>
     </div>
 
+    @can('finance.owner')
     <div class="col-12 dashboard-widget" data-dashboard-widget="security-backups">
         <div class="card">
             <div class="card-header">
                 <h4 class="card-title mb-0">Seguridad de datos</h4>
+                <a hidden class="btn btn-sm btn-outline-secondary dashboard-security-link" href="{{ route('finance.security.index') }}#security-backups">
+                    Administrar respaldos <i data-lucide="arrow-up-right" aria-hidden="true"></i>
+                </a>
             </div>
             <div class="card-body">
                 <div class="d-flex flex-column flex-xl-row align-items-xl-center justify-content-between gap-3">
                     <div class="d-flex flex-column flex-md-row gap-2">
                         <form method="POST" action="{{ route('finance.security.backups.database') }}">
                             @csrf
-                            <button type="submit" class="btn btn-outline-primary">
-                                <i data-lucide="database-backup" class="me-1"></i>Backup solo BD
+                            <button type="submit" class="btn btn-outline-primary" data-ob-action="primary">
+                                <i data-lucide="database-backup" class="me-1"></i>Respaldar base de datos
                             </button>
                         </form>
                         <form method="POST" action="{{ route('finance.security.backups.full') }}" class="d-flex flex-column flex-md-row align-items-md-center gap-2">
                             @csrf
-                            <button type="submit" class="btn btn-outline-success">
-                                <i data-lucide="archive" class="me-1"></i>Backup completo
+                            <button type="submit" class="btn btn-outline-success" data-ob-action="secondary">
+                                <i data-lucide="archive" class="me-1"></i>Respaldo completo
                             </button>
                             <div class="form-check mb-0">
-                                <input class="form-check-input" type="checkbox" value="1" name="include_env" id="backup-include-env">
+                                <input class="form-check-input" type="checkbox" value="1" name="include_env" id="backup-include-env" aria-describedby="backup-privacy">
                                 <label class="form-check-label" for="backup-include-env">Incluir .env</label>
                             </div>
                         </form>
                     </div>
-                    <small class="text-warning">.env contiene credenciales. Inclúyelo solo si necesitas restaurar el sistema completo.</small>
+                    <small id="backup-privacy" class="text-warning">El archivo .env contiene credenciales. Inclúyelo solo si necesitas restaurar el sistema completo.</small>
                 </div>
 
                 @php
@@ -920,7 +978,7 @@
 
                 @if ($backupDownload)
                     <div class="alert alert-primary d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mt-3 mb-0">
-                        <span>Backup listo: {{ $backupDownload['name'] }}</span>
+                        <span>Respaldo listo · {{ $backupDownload['name'] }}</span>
                         <a class="btn btn-sm btn-primary" href="{{ route('finance.security.backups.download', ['type' => $backupDownload['type'], 'filename' => $backupDownload['name']]) }}">
                             <i data-lucide="download" class="me-1"></i>Descargar
                         </a>
@@ -929,6 +987,8 @@
             </div>
         </div>
     </div>
+
+    @endcan
 
     <div class="col-xl-6 dashboard-widget" data-dashboard-widget="upcoming-reminders">
         <div class="card">
@@ -1265,7 +1325,14 @@
                     <span class="text-muted">Acumulado</span>
                     <strong>{{ $money(end($dailyValues)) }}</strong>
                 </div>
-                <svg viewBox="0 0 {{ $chartWidth }} {{ $chartHeight }}" class="w-100" role="img" aria-label="Ingresos acumulados del mes">
+                <svg viewBox="0 0 {{ $chartWidth }} {{ $chartHeight }}" class="w-100 daily-plot" role="img" aria-label="Ingresos acumulados del mes">
+                    <title>Ingresos acumulados en {{ $summary['period_label'] }}, {{ $money(end($dailyValues)) }}</title>
+                    <defs>
+                        <pattern id="chartDots" patternUnits="userSpaceOnUse" width="6" height="6">
+                            <circle cx="3" cy="3" r="1.15" fill="currentColor"/>
+                        </pattern>
+                    </defs>
+                    <polygon class="daily-area" display="none" points="{{ $chartLeft }},{{ $chartBottom }} {{ $dailyPoints }} {{ $chartWidth - $chartLeft }},{{ $chartBottom }}" fill="url(#chartDots)"/>
                     <line x1="{{ $chartLeft }}" y1="{{ $chartBottom }}" x2="{{ $chartWidth - $chartLeft }}" y2="{{ $chartBottom }}" stroke="currentColor" opacity=".18" />
                     <line x1="{{ $chartLeft }}" y1="{{ $chartTop }}" x2="{{ $chartLeft }}" y2="{{ $chartBottom }}" stroke="currentColor" opacity=".18" />
                     <polyline points="{{ $dailyPoints }}" fill="none" stroke="#22b956" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
@@ -1281,6 +1348,19 @@
                     <text x="{{ $chartLeft }}" y="172" fill="currentColor" opacity=".65" font-size="13">Día 1</text>
                     <text x="{{ $chartWidth - 72 }}" y="172" fill="currentColor" opacity=".65" font-size="13">Día {{ count($dailyValues) }}</text>
                 </svg>
+                <details class="daily-data">
+                    <summary>Consultar importes por día</summary>
+                    <div class="table-responsive">
+                        <table class="table table-sm">
+                            <thead><tr><th>Día</th><th class="text-end">Acumulado</th></tr></thead>
+                            <tbody>
+                                @foreach ($dailyValues as $index => $value)
+                                    <tr><td>{{ $dailyChart['labels'][$index] }}</td><td class="text-end">{{ $money($value) }}</td></tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
             </div>
         </div>
     </div>
@@ -1291,14 +1371,14 @@
                 <h4 class="card-title mb-0">Ingresos por mes</h4>
             </div>
             <div class="card-body">
-                <div class="finance-monthly-income-chart-scroll" role="region" aria-label="Ingresos por mes; desliza horizontalmente para ver todos los meses" tabindex="0">
+                <div class="finance-monthly-income-chart-scroll" role="region" aria-label="Ingresos por mes de {{ $summary['month']->year }}. Desliza horizontalmente para ver todos los meses" tabindex="0">
                     <div class="d-flex align-items-end gap-2 finance-monthly-income-chart" style="height: 190px;">
                         @foreach ($monthlyChart['values'] as $index => $value)
                             @php
-                                $height = max(6, ((float) $value / $monthlyChart['max']) * 140);
+                                $height = $value > 0 ? max(1, ((float) $value / $monthlyChart['max']) * 140) : 0;
                             @endphp
-                            <div class="flex-fill text-center">
-                                <div class="d-flex align-items-end justify-content-center" style="height: 148px;">
+                            <div class="flex-fill text-center" @if ($loop->last) aria-current="date" @endif>
+                                <div class="d-flex align-items-end justify-content-center month-bar" style="height: 148px;">
                                     <div class="rounded-top bg-success" style="width: 100%; max-width: 42px; height: {{ round($height, 2) }}px;"></div>
                                 </div>
                                 <small class="d-block text-muted mt-2">{{ $monthlyChart['labels'][$index] }}</small>
@@ -1467,6 +1547,7 @@
         </div>
     </div>
 </div>
+</div>
 @endsection
 
 @section('scripts')
@@ -1476,6 +1557,19 @@
 
         if (!grid) {
             return;
+        }
+
+        const monthlyPlot = grid.querySelector('.finance-monthly-income-chart-scroll');
+        const showSelectedMonth = () => {
+            if (monthlyPlot) monthlyPlot.scrollLeft = monthlyPlot.scrollWidth;
+        };
+        window.addEventListener('load', showSelectedMonth, { once: true });
+        document.addEventListener('finance:appearance', () => requestAnimationFrame(showSelectedMonth));
+        if (monthlyPlot && 'ResizeObserver' in window) {
+            // Un cambio de fuente o de columnas puede volver a dejar el mes fuera.
+            const observer = new ResizeObserver(showSelectedMonth);
+            observer.observe(monthlyPlot);
+            observer.observe(monthlyPlot.firstElementChild);
         }
 
         const saveUrl = grid.dataset.saveUrl || '';
@@ -1510,65 +1604,60 @@
 
         let persistTimer = null;
         let pendingSave = false;
+        let saving = null;
+        let resetting = false;
+        const notice = document.getElementById('dashboardLayoutNotice');
+        const reportLayout = (message = '') => {
+            notice.hidden = !message;
+            notice.textContent = message;
+        };
 
-        // Envía la distribución al servidor. `keepalive` permite que el POST
-        // sobreviva a un F5 o a cerrar la pestaña (se usa al vaciar pendientes).
-        const sendLayout = (keepalive) => {
+        // Una escritura a la vez durante la edición. El POST de preferencias es
+        // pequeño y puede terminar incluso al cambiar de página.
+        const postLayout = (value) => fetch(saveUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken,
+                'Accept': 'application/json',
+            },
+            credentials: 'same-origin',
+            keepalive: true,
+            body: JSON.stringify({ layout: value }),
+        }).then((response) => {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+        });
+
+        const flushLayout = (leaving = false) => {
+            if (!saveUrl || !pendingSave || resetting || (saving && !leaving)) return;
+
+            clearTimeout(persistTimer);
             pendingSave = false;
-            fetch(saveUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken,
-                    'Accept': 'application/json',
-                },
-                credentials: 'same-origin',
-                keepalive: !!keepalive,
-                body: JSON.stringify({ layout: layout }),
-            }).then((response) => {
-                // Si el guardado falla (p. ej. 419 sesión/CSRF caducada) dejamos
-                // la marca de pendiente para reintentar al salir, y avisamos.
-                if (!response.ok) {
-                    pendingSave = true;
-                    console.warn('No se pudo guardar la distribución del Resumen (HTTP ' + response.status + ').');
-                }
-            }).catch(() => {
+            const request = postLayout(layout);
+            saving = request;
+            request.then(() => {
+                if (saving !== request || resetting) return;
+                saving = null;
+                reportLayout();
+                if (pendingSave) flushLayout();
+            }, () => {
+                if (saving !== request || resetting) return;
+                saving = null;
                 pendingSave = true;
+                reportLayout('No se guardó la distribución. Revisa la conexión y vuelve a intentarlo al salir de Diseño.');
             });
         };
 
-        const persistLayout = (immediate) => {
-            if (!saveUrl) {
-                return;
-            }
-
+        const persistLayout = (immediate = false) => {
             clearTimeout(persistTimer);
             pendingSave = true;
-
-            if (immediate) {
-                sendLayout(false);
-            } else {
-                persistTimer = setTimeout(() => sendLayout(false), 400);
-            }
+            if (immediate) flushLayout();
+            else persistTimer = setTimeout(flushLayout, 400);
         };
 
-        // Vacía cualquier guardado pendiente antes de que la página se descargue
-        // (F5, navegar, cerrar pestaña). Sin esto, cambiar un tamaño y recargar
-        // rápido perdía el cambio porque el guardado iba con retardo de 400 ms.
-        const flushLayout = () => {
-            if (!saveUrl || !pendingSave) {
-                return;
-            }
-
-            clearTimeout(persistTimer);
-            sendLayout(true);
-        };
-
-        window.addEventListener('pagehide', flushLayout);
+        window.addEventListener('pagehide', () => flushLayout(true));
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'hidden') {
-                flushLayout();
-            }
+            if (document.visibilityState === 'hidden') flushLayout(true);
         });
 
         let smartLayoutEnabled = layout.autoLayout !== false;
@@ -1582,6 +1671,8 @@
 
         const widgets = () => Array.from(grid.querySelectorAll('[data-dashboard-widget]'));
         const resizableWidgets = () => widgets();
+        const byId = new Map(widgets().map(widget => [widget.dataset.dashboardWidget, widget]));
+        const linkedDetail = byId.get('indicator-detail');
 
         const classColumnsFor = (widget) => {
             if (widget.classList.contains('col-12')) {
@@ -1608,7 +1699,12 @@
         };
 
         const saveOrder = () => {
-            layout.order = widgets().map((widget) => widget.dataset.dashboardWidget);
+            // Un mes sin detalle o sin línea de crédito no elimina sus lugares.
+            const available = widgets().map(widget => widget.dataset.dashboardWidget);
+            let position = 0;
+            const previous = [...new Set(layout.order)];
+            const merged = previous.map(id => byId.has(id) ? available[position++] : id);
+            layout.order = merged.concat(available.slice(position));
             persistLayout();
         };
 
@@ -1649,7 +1745,7 @@
             hiddenChips.innerHTML = '';
 
             ids.forEach((id) => {
-                const widget = grid.querySelector(`[data-dashboard-widget="${id}"]`);
+                const widget = byId.get(id);
 
                 if (!widget) {
                     return;
@@ -1659,12 +1755,12 @@
                 chip.type = 'button';
                 chip.className = 'btn btn-sm btn-outline-secondary';
                 chip.dataset.restore = id;
-                chip.innerHTML = '<i data-lucide="eye" class="fs-14 me-1"></i>' + widgetLabel(widget);
+                chip.textContent = widgetLabel(widget);
                 chip.addEventListener('click', () => restoreWidget(id));
                 hiddenChips.appendChild(chip);
             });
 
-            hiddenTray.style.display = (layoutEditing && ids.length) ? '' : 'none';
+            hiddenTray.style.display = (layoutEditing && hiddenChips.childElementCount) ? '' : 'none';
 
             if (window.lucide) {
                 window.lucide.createIcons();
@@ -1675,11 +1771,15 @@
             const ids = readHidden();
 
             widgets().forEach((widget) => {
-                const hidden = ids.includes(widget.dataset.dashboardWidget);
+                // El enlace de detalle tiene prioridad solo en esta visita.
+                const hidden = widget !== linkedDetail && ids.includes(widget.dataset.dashboardWidget);
                 widget.classList.toggle('dashboard-widget-hidden', hidden);
                 widget.classList.toggle('d-none', hidden);
             });
 
+            if (linkedDetail) {
+                linkedDetail.querySelector('[data-temporary-detail]').hidden = !ids.includes('indicator-detail');
+            }
             updateHiddenTray();
         };
 
@@ -1695,23 +1795,31 @@
             widget.classList.add('dashboard-widget-hidden', 'd-none');
             applySmartLayout();
             updateHiddenTray();
+            hiddenChips.querySelector(`[data-restore="${id}"]`)?.focus({ preventScroll: true });
         };
 
         const restoreWidget = (id) => {
             saveHidden(readHidden().filter((value) => value !== id));
 
-            const widget = grid.querySelector(`[data-dashboard-widget="${id}"]`);
+            const widget = byId.get(id);
 
             if (widget) {
                 widget.classList.remove('dashboard-widget-hidden', 'd-none');
+                if (widget === linkedDetail) widget.querySelector('[data-temporary-detail]').hidden = true;
             }
 
             applySmartLayout();
             updateHiddenTray();
+            if (id === 'monthly-income-chart') showSelectedMonth();
+            layoutButton.focus({ preventScroll: true });
         };
 
         hiddenTray.querySelector('#restoreAllHidden').addEventListener('click', () => {
-            readHidden().slice().forEach((id) => restoreWidget(id));
+            saveHidden([]);
+            applyHidden();
+            applySmartLayout();
+            showSelectedMonth();
+            layoutButton.focus({ preventScroll: true });
         });
 
         const readSizes = () => {
@@ -1859,8 +1967,7 @@
         };
 
         const restoreOrder = () => {
-            const saved = (Array.isArray(layout.order) ? layout.order : [])
-                .filter((id) => grid.querySelector(`[data-dashboard-widget="${id}"]`));
+            const saved = [...new Set(layout.order)].filter(id => byId.has(id));
 
             if (!saved.length) {
                 return;
@@ -1878,7 +1985,7 @@
             const finalOrder = originalIds.map((id) => (known.has(id) ? saved[savedIndex++] : id));
 
             finalOrder.forEach((id) => {
-                const widget = grid.querySelector(`[data-dashboard-widget="${id}"]`);
+                const widget = byId.get(id);
 
                 if (widget) {
                     grid.appendChild(widget);
@@ -1904,6 +2011,14 @@
         applySmartLayout();
         updateAutoLayoutButton();
 
+        if (linkedDetail && location.hash === '#indicator-detail') {
+            window.addEventListener('load', () => requestAnimationFrame(() => {
+                if (document.activeElement !== document.body && document.activeElement !== linkedDetail) return;
+                linkedDetail.focus({ preventScroll: true });
+                linkedDetail.scrollIntoView({ block: 'start', behavior: 'instant' });
+            }), { once: true });
+        }
+
         widgets().forEach((widget) => {
             const card = widget.querySelector(':scope > .card');
 
@@ -1911,13 +2026,19 @@
                 return;
             }
 
+            const tools = document.createElement('div');
+            tools.className = 'dashboard-tools';
+            tools.setAttribute('role', 'group');
+            tools.setAttribute('aria-label', 'Diseño de ' + widgetLabel(widget));
+            card.appendChild(tools);
+
             const handle = document.createElement('button');
             handle.type = 'button';
             handle.className = 'dashboard-widget-handle';
             handle.title = 'Mover cuadro';
-            handle.setAttribute('aria-label', 'Mover cuadro');
+            handle.setAttribute('aria-label', 'Mover ' + widgetLabel(widget) + ' con las flechas');
             handle.innerHTML = '<i data-lucide="grip" class="fs-16"></i>';
-            card.appendChild(handle);
+            tools.appendChild(handle);
 
             handle.addEventListener('mousedown', () => {
                 widget.setAttribute('draggable', 'true');
@@ -1931,14 +2052,14 @@
             hideButton.type = 'button';
             hideButton.className = 'dashboard-widget-hide';
             hideButton.title = 'Ocultar cuadro';
-            hideButton.setAttribute('aria-label', 'Ocultar cuadro');
+            hideButton.setAttribute('aria-label', 'Ocultar ' + widgetLabel(widget));
             hideButton.innerHTML = '<i data-lucide="eye-off" class="fs-16"></i>';
             hideButton.addEventListener('click', (event) => {
                 event.preventDefault();
                 event.stopPropagation();
                 hideWidget(widget);
             });
-            card.appendChild(hideButton);
+            tools.appendChild(hideButton);
 
             const sizePanel = document.createElement('div');
             sizePanel.className = 'dashboard-widget-size-panel';
@@ -1951,6 +2072,7 @@
                 button.dataset.dashboardSize = size;
                 button.textContent = option.label;
                 button.title = `${option.label} por fila`;
+                button.setAttribute('aria-label', button.title);
                 button.setAttribute('aria-pressed', 'false');
                 button.addEventListener('click', (event) => {
                     event.preventDefault();
@@ -1960,7 +2082,37 @@
                 sizePanel.appendChild(button);
             });
 
-            card.appendChild(sizePanel);
+            tools.prepend(sizePanel);
+
+            // El arrastre nativo no está disponible en todos los teléfonos.
+            const shift = (delta, trigger) => {
+                const visible = widgets().filter(item => !isHidden(item));
+                const neighbor = visible[visible.indexOf(widget) + delta];
+                if (!neighbor) return;
+                if (delta < 0) neighbor.before(widget);
+                else neighbor.after(widget);
+                saveOrder();
+                applySmartLayout();
+                trigger.focus({ preventScroll: true });
+                trigger.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            };
+            handle.addEventListener('keydown', event => {
+                const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+                if (!direction) return;
+                event.preventDefault();
+                shift(direction, handle);
+            });
+            for (const direction of [-1, 1]) {
+                const move = document.createElement('button');
+                move.type = 'button';
+                move.className = 'btn btn-sm btn-outline-secondary dashboard-shift';
+                move.textContent = direction < 0 ? '↑' : '↓';
+                move.dataset.shift = String(direction);
+                move.title = (direction < 0 ? 'Subir ' : 'Bajar ') + widgetLabel(widget);
+                move.setAttribute('aria-label', move.title);
+                move.addEventListener('click', () => shift(direction, move));
+                tools.insertBefore(move, handle);
+            }
             setSizeButtonState(widget, Number(widget.dataset.dashboardSize) || activeSizeFor(widget));
         });
 
@@ -2025,6 +2177,7 @@
                 layoutButton.classList.toggle('btn-outline-secondary', !layoutEditing);
                 layoutButton.setAttribute('aria-pressed', layoutEditing ? 'true' : 'false');
                 updateHiddenTray();
+                if (!layoutEditing) flushLayout();
             });
         }
 
@@ -2039,25 +2192,28 @@
         }
 
         if (resetButton) {
-            resetButton.addEventListener('click', () => {
+            resetButton.addEventListener('click', async () => {
                 if (!window.confirm('¿Restablecer el Resumen a su distribución de fábrica? Se perderá tu orden, tamaños y cuadros ocultos.')) {
                     return;
                 }
 
-                // Restablecer = borrar la distribución guardada en el servidor.
-                if (saveUrl) {
-                    fetch(saveUrl, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': csrfToken,
-                            'Accept': 'application/json',
-                        },
-                        credentials: 'same-origin',
-                        body: JSON.stringify({ layout: null }),
-                    }).finally(() => window.location.reload());
-                } else {
+                if (!saveUrl || resetting) return;
+                resetting = true;
+                resetButton.disabled = true;
+                clearTimeout(persistTimer);
+                const hadChanges = pendingSave || !!saving;
+                pendingSave = false;
+
+                // El restablecimiento debe ser la última escritura.
+                try {
+                    if (saving) await saving.catch(() => {});
+                    await postLayout(null);
                     window.location.reload();
+                } catch {
+                    resetting = false;
+                    pendingSave = hadChanges;
+                    resetButton.disabled = false;
+                    reportLayout('No se pudo restablecer la distribución. Se conserva el diseño actual.');
                 }
             });
         }
@@ -2091,7 +2247,7 @@
             const negative = target < 0;
             const magnitude = Math.abs(target);
 
-            if (reduceMotion) {
+            if (reduceMotion || document.documentElement.dataset.financeAppearance === 'orbita') {
                 return; // deja el valor ya impreso por el servidor
             }
 

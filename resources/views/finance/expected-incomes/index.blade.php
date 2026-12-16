@@ -27,13 +27,14 @@
 
 @include('finance.partials.flash')
 
-<div class="row align-items-center mb-3">
+<div class="finance-flow flow-incomes" data-flow @if ($errors->any() && old('period_month') && ! old('_method')) data-flow-create-error @endif>
+<div class="row align-items-center mb-3 flow-heading">
     <div class="col-md-6">
-        <h4 class="mb-0 fw-semibold">Ingresos esperados</h4>
+        <h1 class="h4 mb-0 fw-semibold">Ingresos esperados</h1>
     </div>
     <div class="col-md-6">
         <form method="GET" action="{{ route('finance.expected-incomes.index') }}" class="d-flex justify-content-md-end gap-2">
-            <input type="month" name="month" class="form-control" style="max-width: 180px" value="{{ $monthValue }}">
+            <input type="month" name="month" aria-label="Mes de consulta" class="form-control" style="max-width: 180px" value="{{ $monthValue }}">
             <button class="btn btn-outline-primary" type="submit">
                 <i data-lucide="calendar-search" class="me-1"></i>Ver
             </button>
@@ -41,7 +42,7 @@
     </div>
 </div>
 
-<div class="row g-3 mb-3">
+<div class="row g-3 mb-3 flow-totals">
     <div class="col-xl-4 col-md-6">
         <div class="card mb-0 h-100">
             <div class="card-body">
@@ -71,19 +72,25 @@
     </div>
 </div>
 
-<div class="card">
+<nav class="flow-menu" aria-label="Opciones de ingresos" hidden>
+    <a href="#ingresos-del-mes" data-flow-view="list"><i data-lucide="calendar-days"></i>Ingresos del mes</a>
+    <a href="#nuevo-ingreso" data-flow-view="new"><i data-lucide="plus"></i>Nuevo ingreso</a>
+    <a href="#copiar-mes" data-flow-view="copy"><i data-lucide="copy"></i>Copiar mes</a>
+</nav>
+
+<div class="card flow-copy" id="copiar-mes" tabindex="-1">
     <div class="card-header">
         <h4 class="card-title mb-0">Copiar ingresos como plantilla</h4>
     </div>
     <div class="card-body">
         <form method="GET" action="{{ route('finance.expected-incomes.copy-preview') }}" class="row g-3 align-items-end">
             <div class="col-md-3">
-                <label class="form-label">Mes origen</label>
-                <input type="month" name="source_month" class="form-control" value="{{ $monthValue }}" required>
+                <label class="form-label" for="flow-source_month">Mes origen</label>
+                <input id="flow-source_month" type="month" name="source_month" class="form-control" value="{{ $monthValue }}" required>
             </div>
             <div class="col-md-3">
-                <label class="form-label">Copiar a</label>
-                <input type="month" name="target_month" class="form-control" value="{{ $nextMonthValue }}" required>
+                <label class="form-label" for="flow-target_month">Copiar a</label>
+                <input id="flow-target_month" type="month" name="target_month" class="form-control" value="{{ $nextMonthValue }}" required>
             </div>
             <div class="col-md-6 d-flex justify-content-end">
                 <button type="submit" class="btn btn-outline-primary">
@@ -94,7 +101,7 @@
     </div>
 </div>
 
-<div class="card">
+<div class="card flow-new" id="nuevo-ingreso" tabindex="-1">
     <div class="card-header">
         <h4 class="card-title mb-0">Nuevo ingreso esperado</h4>
     </div>
@@ -103,24 +110,24 @@
             @csrf
             <div class="row g-3">
                 <div class="col-md-2">
-                    <label class="form-label">Mes</label>
-                    <input type="month" name="period_month" class="form-control" value="{{ old('period_month', $monthValue) }}" required>
+                    <label class="form-label" for="flow-period_month">Mes</label>
+                    <input id="flow-period_month" type="month" name="period_month" class="form-control" value="{{ old('period_month', $monthValue) }}" required>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Fecha esperada</label>
-                    <input type="date" name="due_date" class="form-control" value="{{ old('due_date') }}">
+                    <label class="form-label" for="flow-due_date">Fecha esperada</label>
+                    <input id="flow-due_date" type="date" name="due_date" class="form-control" value="{{ old('due_date') }}">
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Ingreso</label>
-                    <input type="text" name="name" class="form-control" value="{{ old('name') }}" placeholder="Andrea comida, FESI, SCIOS..." required>
+                    <label class="form-label" for="flow-name">Ingreso</label>
+                    <input id="flow-name" type="text" name="name" class="form-control" value="{{ old('name') }}" placeholder="Andrea comida, FESI, SCIOS..." required>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Monto</label>
-                    <input type="number" name="amount" class="form-control" step="0.01" min="0.01" value="{{ old('amount') }}" required>
+                    <label class="form-label" for="flow-amount">Monto</label>
+                    <input id="flow-amount" type="number" name="amount" class="form-control" step="0.01" min="0.01" value="{{ old('amount') }}" required>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Cuenta destino</label>
-                    <select name="account_id" class="form-select">
+                    <label class="form-label" for="flow-account_id">Cuenta destino</label>
+                    <select id="flow-account_id" name="account_id" class="form-select">
                         <option value="">-</option>
                         @foreach ($accounts as $account)
                             <option value="{{ $account->id }}" @selected((string) old('account_id') === (string) $account->id)>{{ $account->name }}</option>
@@ -128,8 +135,8 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Categoría</label>
-                    <select name="category_id" class="form-select">
+                    <label class="form-label" for="flow-category_id">Categoría</label>
+                    <select id="flow-category_id" name="category_id" class="form-select">
                         <option value="">-</option>
                         @foreach ($categories as $category)
                             <option value="{{ $category->id }}" @selected((string) old('category_id') === (string) $category->id)>{{ $category->name }}</option>
@@ -137,8 +144,8 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Persona</label>
-                    <select name="person_id" class="form-select">
+                    <label class="form-label" for="flow-person_id">Persona</label>
+                    <select id="flow-person_id" name="person_id" class="form-select">
                         <option value="">-</option>
                         @foreach ($people as $person)
                             <option value="{{ $person->id }}" @selected((string) old('person_id') === (string) $person->id)>{{ $person->name }}</option>
@@ -146,12 +153,12 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Nueva persona</label>
-                    <input type="text" name="new_person_name" class="form-control" value="{{ old('new_person_name') }}" placeholder="ITTLA, cliente, escuela...">
+                    <label class="form-label" for="flow-new_person_name">Nueva persona</label>
+                    <input id="flow-new_person_name" type="text" name="new_person_name" class="form-control" value="{{ old('new_person_name') }}" placeholder="ITTLA, cliente, escuela...">
                 </div>
                 <div class="col-md-11">
-                    <label class="form-label">Notas</label>
-                    <input type="text" name="notes" class="form-control" value="{{ old('notes') }}">
+                    <label class="form-label" for="flow-notes">Notas</label>
+                    <input id="flow-notes" type="text" name="notes" class="form-control" value="{{ old('notes') }}">
                 </div>
                 <div class="col-md-1 d-flex align-items-end">
                     <div class="form-check mb-2">
@@ -173,7 +180,7 @@
     </div>
 </div>
 
-<div class="card">
+<div class="card flow-list" id="ingresos-del-mes" tabindex="-1">
     <div class="card-header">
         <h4 class="card-title mb-0">Ingresos del mes</h4>
     </div>
@@ -210,9 +217,9 @@
                             $movement = $income['movement'] ?? null;
                             $displayStatus = $income['status'] === 'received' ? 'paid' : ($overdue ? 'overdue' : $income['status']);
                         @endphp
-                        <tr>
-                            <td>{{ $income['due_date']?->format('Y-m-d') ?? '-' }}</td>
-                            <td>
+                        <tr @if ($income['kind'] === 'expected') id="expected-income-{{ $income['id'] }}" tabindex="-1" @endif>
+                            <td data-flow-label="Fecha">{{ $income['due_date']?->format('Y-m-d') ?? '-' }}</td>
+                            <td data-flow-label="Ingreso">
                                 {{ $income['name'] }}
                                 @if ($income['exclude_from_forecast'])
                                     <span class="badge badge-soft-secondary ms-1">Fuera del pronóstico</span>
@@ -224,18 +231,18 @@
                                     <span class="badge badge-soft-primary ms-1">Contrato</span>
                                 @endif
                             </td>
-                            <td>{{ $income['category'] }}</td>
-                            <td>{{ $income['person'] }}</td>
-                            <td class="text-end">{{ $money($income['amount']) }}</td>
-                            <td class="text-end">{{ $money($income['received_amount']) }}</td>
-                            <td class="text-end {{ $remaining > 0 ? 'text-warning' : 'text-success' }}">{{ $money($remaining) }}</td>
-                            <td class="text-end">{{ $paymentCount }}</td>
-                            <td>
+                            <td data-flow-label="Categoría">{{ $income['category'] }}</td>
+                            <td data-flow-label="Persona">{{ $income['person'] }}</td>
+                            <td data-flow-label="Monto" class="text-end">{{ $money($income['amount']) }}</td>
+                            <td data-flow-label="Recibido" class="text-end">{{ $money($income['received_amount']) }}</td>
+                            <td data-flow-label="Saldo" class="text-end {{ $remaining > 0 ? 'text-warning' : 'text-success' }}">{{ $money($remaining) }}</td>
+                            <td data-flow-label="Abonos" class="text-end">{{ $paymentCount }}</td>
+                            <td data-flow-label="Pronto cobro">
                                 <span class="badge {{ \App\Support\FinanceLabels::dueBadgeClass($income['due_date'], $displayStatus) }}">
-                                    {{ \App\Support\FinanceLabels::dueLabel($income['due_date'], $displayStatus) }}
+                                    {{ $displayStatus === 'paid' ? 'Recibido' : \App\Support\FinanceLabels::dueLabel($income['due_date'], $displayStatus) }}
                                 </span>
                             </td>
-                            <td>
+                            <td data-flow-label="Estado">
                                 <span class="badge {{ $income['status'] === 'received' ? 'badge-soft-success' : ($overdue || $income['status'] === 'skipped' ? 'badge-soft-danger' : 'badge-soft-warning') }}">
                                     {{ $income['status'] === 'received' ? 'Recibido' : ($income['status'] === 'skipped' ? 'No recibido' : ($income['status'] === 'partial' ? ($overdue ? 'Parcial vencido' : 'Parcial') : ($overdue ? 'Vencido' : 'Pendiente'))) }}
                                 </span>
@@ -244,7 +251,7 @@
                                     <span class="badge badge-soft-info ms-1">{{ $paymentCount }} abono(s)</span>
                                 @endif
                             </td>
-                            <td>
+                            <td data-flow-label="Movimiento">
                                 @if ($payments->isNotEmpty())
                                     @foreach ($payments->take(2) as $payment)
                                         <div>
@@ -262,13 +269,15 @@
                                 @elseif ($movement)
                                     <div>{{ $movement->happened_on->format('Y-m-d') }} · {{ $money($movement->amount) }}</div>
                                     <div class="text-muted small">{{ $movement->description }}</div>
+                                @elseif ($income['kind'] === 'rental-contract')
+                                    <a href="{{ route('finance.san-juan.index', ['month' => $monthValue]) }}#rentas-del-mes">Ver renta</a>
                                 @elseif ($isLinked)
                                     <span class="badge badge-soft-danger">Movimiento faltante</span>
                                 @else
                                     <span class="text-muted">Sin ligar</span>
                                 @endif
                             </td>
-                            <td class="text-end">
+                            <td data-flow-label="Acciones" class="text-end">
                                 <button type="button" class="btn btn-sm btn-outline-primary w-100" style="min-width: 118px" data-bs-toggle="modal" data-bs-target="#expected-income-actions-{{ $income['kind'] }}-{{ $income['id'] }}">
                                     <i data-lucide="list-checks" class="me-1"></i>Acciones
                                 </button>
@@ -551,7 +560,8 @@
                                     @forelse ($incomeCandidates as $movement)
                                         @php
                                             $alreadyLinked = $payments->contains('movement_id', $movement->id);
-                                            $defaultApplied = min((float) $movement->amount, $remaining > 0 ? $remaining : (float) $movement->amount);
+                                            $available = max(0, round((float) $movement->amount - (float) $movement->applied_amount, 2));
+                                        $defaultApplied = min($available, $remaining > 0 ? $remaining : $available);
                                         @endphp
                                         <div class="list-group-item">
                                             <div class="d-flex flex-column flex-lg-row justify-content-between gap-3">
@@ -566,6 +576,10 @@
                                                         @endif
                                                         @if ($alreadyLinked)
                                                             <span class="badge badge-soft-primary">Ya ligado</span>
+                                                        @elseif ($available <= 0)
+                                                            <span class="badge badge-soft-secondary">Sin saldo disponible</span>
+                                                        @elseif ($movement->applied_amount > 0)
+                                                            <span class="badge badge-soft-info">Disponible {{ $money($available) }}</span>
                                                         @endif
                                                     </div>
                                                     <div>{{ $movement->description }}</div>
@@ -578,8 +592,8 @@
                                                     <form method="POST" action="{{ route('finance.expected-incomes.link-movement', $income['id']) }}" class="d-flex flex-column gap-2">
                                                         @csrf
                                                         <input type="hidden" name="movement_id" value="{{ $movement->id }}">
-                                                        <input type="number" name="amount_applied" class="form-control form-control-sm text-end" step="0.01" min="0.01" max="{{ $movement->amount }}" value="{{ $defaultApplied }}" @disabled($alreadyLinked)>
-                                                        <button type="submit" class="btn btn-sm btn-outline-success w-100" @disabled($alreadyLinked)>
+                                                        <input type="number" name="amount_applied" class="form-control form-control-sm text-end" step="0.01" min="0.01" aria-label="Importe a vincular" max="{{ $available }}" value="{{ $defaultApplied }}" @disabled($alreadyLinked || $available <= 0)>
+                                                        <button type="submit" class="btn btn-sm btn-outline-success w-100" @disabled($alreadyLinked || $available <= 0)>
                                                             <i data-lucide="link" class="me-1"></i>Aplicar abono
                                                         </button>
                                                     </form>
@@ -635,4 +649,5 @@
         </div>
     </div>
 @endforeach
+</div>
 @endsection

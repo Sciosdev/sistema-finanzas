@@ -62,6 +62,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('importar-historico/plantilla', [HistoricalImportController::class, 'template'])->name('imports.historical.template');
         Route::post('importar-historico/vista-previa', [HistoricalImportController::class, 'preview'])->name('imports.historical.preview');
         Route::post('importar-historico/guardar', [HistoricalImportController::class, 'store'])->name('imports.historical.store');
+        Route::post('importar-historico/cancelar', [HistoricalImportController::class, 'cancel'])->name('imports.historical.cancel');
         Route::get('revision-mensual', [MonthlyReviewController::class, 'index'])->name('monthly-review.index');
         Route::post('revision-mensual/{key}/aplicar', [MonthlyReviewController::class, 'apply'])->name('monthly-review.apply');
         Route::post('revision-mensual/{key}/ignorar', [MonthlyReviewController::class, 'ignore'])->name('monthly-review.ignore');

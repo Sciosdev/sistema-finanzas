@@ -15,10 +15,18 @@ use Illuminate\Support\Str;
 
 class HistoricalImportController extends Controller
 {
-    public function index()
+    private const PREVIEW = 'finance_historical_import_preview';
+
+    public function index(Request $request)
     {
+        $preview = $request->session()->get(self::PREVIEW);
+        if ($preview !== null && (! isset($preview['preview_id']) || ($preview['user_id'] ?? null) !== $request->user()->id)) {
+            $request->session()->forget(self::PREVIEW);
+            $preview = null;
+        }
+
         return view('finance.imports.historical', [
-            'preview' => session('finance_historical_import_preview'),
+            'preview' => $preview,
         ]);
     }
 
@@ -38,6 +46,8 @@ class HistoricalImportController extends Controller
 
     public function preview(Request $request)
     {
+        // Un intento fallido también debe invalidar el archivo anterior.
+        $request->session()->forget(self::PREVIEW);
         $request->validate([
             'file' => ['required', 'file', 'max:10240'],
         ], [
@@ -52,19 +62,44 @@ class HistoricalImportController extends Controller
             return back()->with('error', $result['message'] ?? 'No se pudo leer el CSV.');
         }
 
-        session()->put('finance_historical_import_preview', $result['preview']);
+        $request->session()->put(self::PREVIEW, [
+            'preview_id' => (string) Str::uuid(),
+            'user_id' => $request->user()->id,
+        ] + $result['preview']);
 
         return redirect()
             ->route('finance.imports.historical.index')
             ->with('success', 'Vista previa lista. Revisa los datos antes de guardar.');
     }
 
+    private function currentPreview(Request $request): ?array
+    {
+        $preview = $request->session()->get(self::PREVIEW);
+        if (! isset($preview['preview_id']) || ($preview['user_id'] ?? null) !== $request->user()->id
+            || $preview['preview_id'] !== $request->input('preview_id')) {
+            return null;
+        }
+
+        return $preview;
+    }
+
+    public function cancel(Request $request)
+    {
+        if (! $this->currentPreview($request)) {
+            return redirect()->route('finance.imports.historical.index')->with('error', 'La vista previa cambió o venció. No se descartó ningún archivo.');
+        }
+
+        $request->session()->forget(self::PREVIEW);
+
+        return redirect()->route('finance.imports.historical.index')->with('success', 'Vista previa descartada. No se guardaron movimientos.');
+    }
+
     public function store(Request $request)
     {
-        $preview = session('finance_historical_import_preview');
+        $preview = $this->currentPreview($request);
 
         if (! is_array($preview) || empty($preview['rows'])) {
-            return back()->with('error', 'Primero genera una vista previa del archivo.');
+            return redirect()->route('finance.imports.historical.index')->with('error', 'Revisa la vista previa vigente antes de guardar. No se importaron movimientos.');
         }
 
         $user = $request->user();
@@ -104,7 +139,7 @@ class HistoricalImportController extends Controller
             }
         });
 
-        session()->forget('finance_historical_import_preview');
+        $request->session()->forget(self::PREVIEW);
 
         return redirect()
             ->route('finance.movements.index')
@@ -230,8 +265,11 @@ class HistoricalImportController extends Controller
             $warnings[] = 'Persona no encontrada; se guardará sin persona.';
         }
 
-        $conciliation = $this->parseAmount($this->value($raw, $headerMap, 'diferencia_conciliacion'), true);
-        if ($conciliation !== null && abs($conciliation) > 0.01) {
+        $difference = $this->value($raw, $headerMap, 'diferencia_conciliacion');
+        $conciliation = $this->parseAmount($difference, true);
+        if ($difference !== '' && $conciliation === null) {
+            $errors[] = 'Diferencia de conciliación inválida.';
+        } elseif ($conciliation !== null && abs($conciliation) > 0.01) {
             $errors[] = 'Diferencia de conciliación distinta de 0; requiere revisión antes de importar.';
         }
 
@@ -302,7 +340,8 @@ class HistoricalImportController extends Controller
         foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'm/d/Y'] as $format) {
             try {
                 $date = Carbon::createFromFormat($format, $value);
-                if ($date !== false) {
+                $errors = Carbon::getLastErrors();
+                if ($date && ! ($errors['warning_count'] ?? 0) && ! ($errors['error_count'] ?? 0)) {
                     return $date->startOfDay();
                 }
             } catch (\Throwable) {
@@ -310,7 +349,12 @@ class HistoricalImportController extends Controller
         }
 
         try {
-            return $value !== '' ? Carbon::parse($value)->startOfDay() : null;
+            $parts = date_parse($value);
+            if ($parts['warning_count'] || $parts['error_count'] || ! checkdate((int) $parts['month'], (int) $parts['day'], (int) $parts['year'])) {
+                return null;
+            }
+
+            return Carbon::parse($value)->startOfDay();
         } catch (\Throwable) {
             return null;
         }
@@ -342,9 +386,7 @@ class HistoricalImportController extends Controller
             $value = str_replace(',', '.', $value);
         }
 
-        $value = preg_replace('/[^0-9.\-]/', '', $value) ?? '';
-
-        return is_numeric($value) ? round((float) $value, 2) : ($nullable ? null : 0.0);
+        return preg_match('/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/D', $value) ? round((float) $value, 2) : ($nullable ? null : 0.0);
     }
 
     private function parseBool(string $value): bool

@@ -4,13 +4,15 @@
 * Module/App: Theme Config Js
 */
 
+import { readPreference, savePreference } from './theme-storage';
+
 (function () {
 
      var themeConfigKey = "__THEME_CONFIG__";
      var themeChoiceKey = "__FINANCE_THEME_CHOICE__";
      var defaultTheme = "dark";
-     var savedConfig = sessionStorage.getItem(themeConfigKey);
-     var savedThemeChoice = sessionStorage.getItem(themeChoiceKey);
+     var savedConfig = readPreference(themeConfigKey);
+     var savedThemeChoice = readPreference(themeChoiceKey);
      var html = document.getElementsByTagName("html")[0];
 
      var defaultConfig = {
@@ -34,7 +36,7 @@
           try {
                return JSON.parse(value);
           } catch (error) {
-               sessionStorage.removeItem(themeConfigKey);
+               savePreference(themeConfigKey, null);
 
                return null;
           }
@@ -70,7 +72,7 @@
 
           if (window.innerWidth <= 1140) {
                html.classList.add("sidebar-hidden");
-          } else if (sessionStorage.getItem("__FINANCE_SIDEBAR_COLLAPSED__") === "true") {
+          } else if (readPreference("__FINANCE_SIDEBAR_COLLAPSED__") === "true") {
                html.classList.add("sidebar-collapsed");
           }
      }

@@ -6,7 +6,7 @@
                {{-- En teléfono (<768px) estos botones se ocultan: la barra inferior
                     ya trae "Más" (menú) y "Capturar". En tablet/escritorio se mantienen. --}}
                <div class="d-none d-md-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary button-toggle-menu d-xl-none" aria-label="Mostrar menú" aria-expanded="false">
+                    <button type="button" class="btn btn-sm btn-outline-secondary button-toggle-menu d-xl-none" aria-controls="finance-sidebar" aria-label="Mostrar menú" aria-expanded="false">
                          <i data-lucide="menu" class="me-1"></i>Menú
                     </button>
                     <a href="{{ route('finance.dashboard') }}" class="btn btn-sm btn-outline-primary">
@@ -15,17 +15,18 @@
                </div>
 
                <div class="d-flex align-items-center gap-2 ms-auto">
+                    @includeWhen($financeAppearance ?? false, 'layouts.partials.appearance-picker')
                     <div class="dropdown topbar-item">
-                         <a type="button" class="topbar-button p-0" id="page-header-user-dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                         <button type="button" aria-label="Menú de cuenta" class="topbar-button p-0 border-0 bg-transparent" id="page-header-user-dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                               <span class="d-flex align-items-center gap-2">
                                    <span class="avatar-sm rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center">
                                         {{ strtoupper(substr(auth()->user()?->name ?? 'A', 0, 1)) }}
                                    </span>
                                    <span class="d-lg-flex flex-column gap-1 d-none">
-                                        <h5 class="my-0 text-reset fs-14">{{ auth()->user()?->name ?? 'Usuario' }}</h5>
+                                        <span class="my-0 text-reset fs-14">{{ auth()->user()?->name ?? 'Usuario' }}</span>
                                    </span>
                               </span>
-                         </a>
+                         </button>
                          <div class="dropdown-menu dropdown-menu-end">
                               <button type="button" id="light-dark-mode" class="dropdown-item d-flex align-items-center">
                                    <i data-lucide="moon" class="light-mode fs-16 text-muted me-2"></i>

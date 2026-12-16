@@ -155,6 +155,7 @@ class FinancePendingResolutionService
                 estado: 'Sin categoría',
                 accion: 'Editar movimiento',
                 url: route('finance.movements.edit', $movement->id),
+                detailUrl: $this->movementEditUrl($movement),
             ))
             ->all();
     }
@@ -182,6 +183,7 @@ class FinancePendingResolutionService
                 estado: 'Marcado como desconocido',
                 accion: 'Editar movimiento',
                 url: route('finance.movements.edit', $movement->id),
+                detailUrl: $this->movementEditUrl($movement),
             ))
             ->all();
     }
@@ -208,6 +210,7 @@ class FinancePendingResolutionService
                 estado: 'Falta asignar persona',
                 accion: 'Editar movimiento',
                 url: route('finance.movements.edit', $movement->id),
+                detailUrl: $this->movementEditUrl($movement),
             ))
             ->all();
     }
@@ -233,7 +236,7 @@ class FinancePendingResolutionService
                 fecha: $payment->due_date,
                 estado: 'Vencido sin pagar',
                 accion: 'Ir a flujo planeado',
-                url: route('finance.planned.index', ['month' => $this->monthParam($payment->period_month)]),
+                url: route('finance.planned.index', ['month' => $this->monthParam($payment->period_month)]) . '#planned-payment-' . $payment->id,
             ))
             ->values()
             ->all();
@@ -282,7 +285,7 @@ class FinancePendingResolutionService
                 fecha: $income->due_date,
                 estado: 'Vencido no recibido',
                 accion: 'Ir a ingresos esperados',
-                url: route('finance.expected-incomes.index', ['month' => $this->monthParam($income->period_month)]),
+                url: route('finance.expected-incomes.index', ['month' => $this->monthParam($income->period_month)]) . '#expected-income-' . $income->id,
             ))
             ->all();
     }
@@ -305,7 +308,7 @@ class FinancePendingResolutionService
                 fecha: $income->due_date,
                 estado: 'Saldo pendiente por recibir',
                 accion: 'Ir a ingresos esperados',
-                url: route('finance.expected-incomes.index', ['month' => $this->monthParam($income->period_month)]),
+                url: route('finance.expected-incomes.index', ['month' => $this->monthParam($income->period_month)]) . '#expected-income-' . $income->id,
             ))
             ->all();
     }
@@ -331,7 +334,7 @@ class FinancePendingResolutionService
                 fecha: $installment->due_date,
                 estado: 'Vencida sin pagar',
                 accion: 'Ir a créditos',
-                url: route('finance.credits.index'),
+                url: route('finance.credits.index', ['credit' => $installment->credit_purchase_id, 'installment' => $installment->id]) . '#installments-' . $installment->credit_purchase_id,
             ))
             ->values()
             ->all();
@@ -355,7 +358,7 @@ class FinancePendingResolutionService
                 fecha: $payment->paid_on,
                 estado: 'Sin movimiento ligado',
                 accion: 'Ir a créditos',
-                url: route('finance.credits.index'),
+                url: route('finance.credits.index', ['credit' => $payment->credit_purchase_id, 'free_payment' => $payment->id]) . '#free-payments-' . $payment->credit_purchase_id,
             ))
             ->all();
     }
@@ -379,6 +382,7 @@ class FinancePendingResolutionService
                 estado: 'Diferencia de conciliación distinta de 0',
                 accion: 'Ir a cortes',
                 url: route('finance.cuts.index'),
+                detailUrl: route('finance.cuts.index', ['month' => $this->monthParam($cut->cut_date)]) . '#cut-' . $cut->id,
             ))
             ->all();
     }
@@ -407,10 +411,20 @@ class FinancePendingResolutionService
                 monto: (float) $income->amount - (float) $income->received_amount,
                 fecha: $income->due_date,
                 estado: $income->status === 'partial' ? 'Renta parcial' : 'Renta vencida',
-                accion: 'Ir a San Juan',
-                url: route('finance.san-juan.index', ['month' => $this->monthParam($income->period_month)]),
+                accion: 'Ver ingreso',
+                url: route('finance.san-juan.index', ['month' => $this->monthParam($income->period_month)]) . '#rentas-del-mes',
+                detailUrl: route('finance.expected-incomes.index', ['month' => $this->monthParam($income->period_month)]) . '#expected-income-' . $income->id,
             ))
             ->all();
+    }
+
+    private function movementEditUrl(Movement $movement): string
+    {
+        return route('finance.movements.edit', [
+            'movement' => $movement->id,
+            'month' => $this->monthParam($movement->happened_on),
+            'return_to' => route('finance.pending.index', [], false),
+        ]);
     }
 
     private function movementDescription(Movement $movement): string
@@ -436,6 +450,7 @@ class FinancePendingResolutionService
         string $estado,
         string $accion,
         string $url,
+        ?string $detailUrl = null,
     ): array {
         return [
             'tipo' => $tipo,
@@ -445,6 +460,7 @@ class FinancePendingResolutionService
             'estado' => $estado,
             'accion' => $accion,
             'url' => $url,
+            'detail_url' => $detailUrl ?? $url,
         ];
     }
 }
