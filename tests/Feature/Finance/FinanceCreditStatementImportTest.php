@@ -31,6 +31,109 @@ beforeEach(function () {
     $this->importer = app(CreditStatementImportService::class);
 });
 
+describe('bank statement closing date', function () {
+    beforeEach(function () {
+        $batch = $this->batch;
+        $batch['due_date'] = '2031-12-29';
+        foreach ($batch['charges'] as &$charge) {
+            $charge['date'] = '2031-12-02';
+        }
+        unset($charge);
+        $original = $this->importer->run($batch, 'apply');
+        $this->purchase = CreditPurchase::findOrFail($original['charges'][0]['id']);
+        $this->closing = [
+            'account' => $batch['account'], 'due_date' => $batch['due_date'], 'expected_balance_cents' => 1525,
+            'charges' => [[
+                'date' => '2031-12-13', 'time' => null, 'name' => 'Impuesto de prueba', 'merchant' => 'Impuesto de prueba',
+                'category' => 'Transporte', 'amount_cents' => 100, 'processing' => false,
+            ]],
+            'next_cycle' => [
+                'due_date' => '2032-01-26', 'expected_balance_cents' => 2850,
+                'moves' => [[
+                    'id' => $this->purchase->id, 'date' => '2031-12-02', 'name' => 'Peaje de prueba', 'amount_cents' => 1425,
+                ]],
+                'charges' => [array_replace($batch['charges'][0], ['time' => '19:23'])],
+            ],
+        ];
+    });
+
+    it('keeps the folio, installment, purchase date and evidence across two cycles and retries', function () {
+        $original = $this->purchase->installments()->sole();
+        $preview = $this->importer->run($this->closing, 'preview');
+        expect($preview['before_cents'])->toBe(2850)->and($preview['after_cents'])->toBe(2850)
+            ->and($preview['projected_cents'])->toBe(1525)->and($preview['next_cycle']['before_cents'])->toBe(0)
+            ->and($preview['next_cycle']['projected_cents'])->toBe(2850)
+            ->and($preview['next_cycle']['moves'][0]['result'])->toBe('pending');
+        expect(fn () => $this->importer->run($this->closing, 'verify'))->toThrow(DomainException::class);
+        expect($original->fresh()->due_date->toDateString())->toBe('2031-12-29');
+        $this->assertDatabaseCount('finance_credit_purchases', 2);
+
+        $result = $this->importer->run($this->closing, 'apply');
+        $moved = $this->purchase->fresh();
+        $installment = $moved->installments()->sole();
+        expect($result['after_cents'])->toBe(1525)->and($result['next_cycle']['after_cents'])->toBe(2850)
+            ->and($result['next_cycle']['moves'][0]['result'])->toBe('moved')
+            ->and($moved->purchase_date->toDateString())->toBe('2031-12-02')
+            ->and($moved->first_due_month->toDateString())->toBe('2032-01-01')
+            ->and($moved->notes)->toBe($this->purchase->notes)
+            ->and($installment->id)->toBe($original->id)
+            ->and($installment->due_date->toDateString())->toBe('2032-01-26')
+            ->and($installment->period_month->toDateString())->toBe('2032-01-01')
+            ->and(CreditPurchase::findOrFail($result['charges'][0]['id'])->notes)->toContain('Hora no indicada');
+        foreach (['preview', 'apply', 'verify'] as $mode) {
+            $retry = $this->importer->run($this->closing, $mode);
+            expect($retry['next_cycle']['moves'][0]['result'])->toBe('existing')
+                ->and($retry['charges'][0]['id'])->toBe($result['charges'][0]['id'])
+                ->and($retry['next_cycle']['charges'][0]['id'])->toBe($result['next_cycle']['charges'][0]['id']);
+        }
+        $this->assertDatabaseCount('finance_credit_purchases', 4);
+        $this->assertDatabaseCount('finance_credit_installments', 4);
+        $this->assertDatabaseCount('finance_movements', 0);
+        $this->assertDatabaseCount('finance_card_refunds', 0);
+    });
+
+    it('rejects an inconsistent second balance and rolls back both cycles', function () {
+        $this->closing['next_cycle']['expected_balance_cents']++;
+        expect(fn () => $this->importer->run($this->closing, 'apply'))->toThrow(DomainException::class);
+        $this->assertDatabaseCount('finance_credit_purchases', 2);
+        expect($this->purchase->installments()->sole()->due_date->toDateString())->toBe('2031-12-29');
+    });
+
+    it('moves only eligible single installments and checks the exact source', function (string $case) {
+        $credit = $this->purchase;
+        match ($case) {
+            'linked' => PlannedPayment::create([
+                'user_id' => $credit->user_id, 'account_id' => $credit->account_id, 'period_month' => '2031-12-01',
+                'due_date' => '2031-12-29', 'name' => 'Plan', 'amount' => 14.25, 'paid_amount' => 0,
+                'status' => 'pending', 'is_credit' => true, 'credit_purchase_id' => $credit->id,
+            ]),
+            'paid' => $credit->installments()->update(['paid_on' => '2031-12-07']),
+            'other' => $this->closing['next_cycle']['moves'][0]['id'] = 99999,
+            'changed' => $this->closing['next_cycle']['moves'][0]['name'] = 'Nueva descripción',
+            'source' => $this->closing['due_date'] = '2031-12-28',
+            'skipped month' => $this->closing['next_cycle']['due_date'] = '2032-02-26',
+            'multiple' => $credit->update(['months' => 2]),
+        };
+        expect(fn () => $this->importer->run($this->closing, 'apply'))->toThrow(DomainException::class);
+        $this->assertDatabaseCount('finance_credit_purchases', 2);
+        expect($credit->installments()->sole()->due_date->toDateString())->toBe('2031-12-29');
+    })->with(['linked', 'paid', 'other', 'changed', 'source', 'skipped month', 'multiple']);
+
+    it('supports moving only, rejects duplicate folios and ambiguous untimed charges', function () {
+        $batch = $this->closing;
+        $batch['next_cycle']['moves'][] = $batch['next_cycle']['moves'][0];
+        expect(fn () => $this->importer->run($batch, 'apply'))->toThrow(\Illuminate\Validation\ValidationException::class);
+        $batch = $this->closing;
+        $batch['charges'][0] = array_replace($batch['next_cycle']['charges'][0], ['time' => null]);
+        expect(fn () => $this->importer->run($batch, 'apply'))->toThrow(DomainException::class);
+        $batch['charges'] = $batch['next_cycle']['charges'] = [];
+        $batch['expected_balance_cents'] = $batch['next_cycle']['expected_balance_cents'] = 1425;
+        expect($this->importer->run($batch, 'apply')['after_cents'])->toBe(1425)
+            ->and($this->importer->run($batch, 'verify')['next_cycle']['after_cents'])->toBe(1425);
+        $this->assertDatabaseCount('finance_credit_purchases', 2);
+    });
+});
+
 it('keeps distinct same-day charges and reuses their folios on retries', function () {
     $preview = $this->importer->run($this->batch, 'preview');
     expect($preview['before_cents'])->toBe(0)

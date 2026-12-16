@@ -7,7 +7,9 @@ namespace App\Services\Finance;
 use App\Models\Finance\Account;
 use App\Models\Finance\CardRefund;
 use App\Models\Finance\Category;
+use App\Models\Finance\CreditPaymentCorrection;
 use App\Models\Finance\CreditPurchase;
+use App\Models\Finance\PlannedPayment;
 use App\Models\User;
 use Carbon\Carbon;
 use DomainException;
@@ -30,25 +32,35 @@ class CreditStatementImportService
         }
         $this->validateBatch($batch);
 
-        return DB::transaction(fn () => $this->registerStatement($batch, $mode), 3);
+        return DB::transaction(fn () => $this->reconcile($batch, $mode), 3);
     }
 
     private function validateBatch(array $batch): void
     {
+        $cycleRules = static fn (string $key) => [
+            "{$key}.due_date" => ['required', 'date_format:Y-m-d'],
+            "{$key}.expected_balance_cents" => ['required', 'integer', 'min:0', 'max:99999999999999'],
+            "{$key}.charges" => ['present', 'array', 'list', 'max:200'],
+            "{$key}.charges.*" => ['required', 'array:date,time,merchant,name,category,amount_cents,processing'],
+            "{$key}.charges.*.date" => ['required', 'date_format:Y-m-d', "before_or_equal:{$key}.due_date"],
+            "{$key}.charges.*.time" => ['present', 'nullable', 'date_format:H:i'],
+            "{$key}.charges.*.merchant" => ['required', 'string', 'max:255'],
+            "{$key}.charges.*.name" => ['required', 'string', 'max:255'],
+            "{$key}.charges.*.category" => ['required', 'string', 'max:255'],
+            "{$key}.charges.*.amount_cents" => ['required', 'integer', 'min:1', 'max:99999999999999'],
+            "{$key}.charges.*.processing" => ['present', 'boolean'],
+        ];
+        $rolling = array_key_exists('next_cycle', $batch);
         Validator::make(['batch' => $batch], [
-            'batch' => ['required', 'array:account,due_date,expected_balance_cents,charges,refunds'],
+            'batch' => ['required', 'array:account,due_date,expected_balance_cents,charges,refunds,next_cycle'],
             'batch.account' => ['required', 'string', 'max:255'],
-            'batch.due_date' => ['required', 'date_format:Y-m-d'],
-            'batch.expected_balance_cents' => ['required', 'integer', 'min:0', 'max:99999999999999'],
-            'batch.charges' => ['present', 'array', 'list', 'max:200'],
-            'batch.charges.*' => ['required', 'array:date,time,merchant,name,category,amount_cents,processing'],
-            'batch.charges.*.date' => ['required', 'date_format:Y-m-d', 'before_or_equal:batch.due_date'],
-            'batch.charges.*.time' => ['required', 'date_format:H:i'],
-            'batch.charges.*.merchant' => ['required', 'string', 'max:255'],
-            'batch.charges.*.name' => ['required', 'string', 'max:255'],
-            'batch.charges.*.category' => ['required', 'string', 'max:255'],
-            'batch.charges.*.amount_cents' => ['required', 'integer', 'min:1', 'max:99999999999999'],
-            'batch.charges.*.processing' => ['present', 'boolean'],
+            'batch.next_cycle' => ['sometimes', 'array:due_date,expected_balance_cents,charges,moves'],
+            'batch.next_cycle.moves' => ['required_with:batch.next_cycle', 'array', 'list', 'min:1', 'max:200'],
+            'batch.next_cycle.moves.*' => ['required', 'array:id,date,name,amount_cents'],
+            'batch.next_cycle.moves.*.id' => ['required', 'integer', 'min:1', 'distinct:strict'],
+            'batch.next_cycle.moves.*.date' => ['required', 'date_format:Y-m-d', 'before_or_equal:batch.due_date'],
+            'batch.next_cycle.moves.*.name' => ['required', 'string', 'max:255'],
+            'batch.next_cycle.moves.*.amount_cents' => ['required', 'integer', 'min:1', 'max:99999999999999'],
             'batch.refunds' => ['sometimes', 'array', 'list', 'max:200'],
             'batch.refunds.*' => ['required', 'array:reference,date,amount_cents,description,notes,purchase'],
             'batch.refunds.*.reference' => ['required', 'string', 'max:200', 'distinct:strict'],
@@ -61,11 +73,24 @@ class CreditStatementImportService
             'batch.refunds.*.purchase.time' => ['date_format:H:i'],
             'batch.refunds.*.purchase.merchant' => ['string', 'max:255'],
             'batch.refunds.*.purchase.amount_cents' => ['integer', 'min:1', 'max:99999999999999'],
-        ])->validate();
+        ] + $cycleRules('batch') + ($rolling ? $cycleRules('batch.next_cycle') : []))->validate();
         $refunds = $batch['refunds'] ?? [];
-        $count = count($batch['charges']) + count($refunds);
+        $next = $batch['next_cycle'] ?? [];
+        $charges = array_merge($batch['charges'], $next['charges'] ?? []);
+        $count = count($charges) + count($refunds) + count($next['moves'] ?? []);
         if ($count < 1 || $count > 200) {
             throw new DomainException('El lote requiere entre 1 y 200 operaciones.');
+        }
+        if ($rolling) {
+            $following = Carbon::parse($batch['due_date'])->startOfMonth()->addMonth();
+            if (array_key_exists('refunds', $batch) || !$following->isSameMonth($next['due_date']) || !is_int($next['expected_balance_cents'])) {
+                throw new DomainException('El traslado requiere dos meses consecutivos con saldos en centavos y sin devoluciones nuevas.');
+            }
+            foreach ($next['moves'] as $move) {
+                if (!is_int($move['id']) || !is_int($move['amount_cents'])) {
+                    throw new DomainException('El folio y los centavos deben ser enteros JSON.');
+                }
+            }
         }
         foreach ($refunds as $refund) {
             $purchase = $refund['purchase'] ?? null;
@@ -79,7 +104,7 @@ class CreditStatementImportService
             throw new DomainException('expected_balance_cents debe ser un entero JSON.');
         }
         $seen = [];
-        foreach ($batch['charges'] as $charge) {
+        foreach ($charges as $charge) {
             if (!is_int($charge['amount_cents']) || !is_bool($charge['processing'])) {
                 throw new DomainException('Cada cargo requiere centavos enteros y processing true o false.');
             }
@@ -87,11 +112,12 @@ class CreditStatementImportService
             if ($merchant === '') {
                 throw new DomainException('El comercio debe identificar la compra.');
             }
-            $key = implode('|', [$charge['date'], $charge['time'], $merchant]);
-            if (isset($seen[$key])) {
+            $key = $charge['date'].'|'.$merchant;
+            $time = $charge['time'] ?? '';
+            if (isset($seen[$key]) && ($time === '' || isset($seen[$key]['']) || isset($seen[$key][$time]))) {
                 throw new DomainException('El lote contiene cargos indistinguibles por comercio, fecha y hora.');
             }
-            $seen[$key] = true;
+            $seen[$key][$time] = true;
         }
     }
 
@@ -121,10 +147,15 @@ class CreditStatementImportService
             }
             $sameMerchant = $this->normalizedMerchant($credit->name) === $this->normalizedMerchant($charge['name'])
                 || str_contains(' '.$this->normalizedMerchant($details).' ', ' '.$merchant.' ');
-            if ($allowUntimedMatch && $times[0] === []) {
+            if ($charge['time'] === null) {
+                if (($sameMerchant && $times[0] !== []) || (!$sameMerchant && $sameAmount)) {
+                    throw new DomainException('La compra sin hora tiene una coincidencia ambigua. Revisa el folio.');
+                }
+                $sameTime = $sameMerchant;
+            } elseif ($allowUntimedMatch && $times[0] === []) {
                 $sameTime = $sameAmount && $sameMerchant;
             }
-            if ($sameAmount && ((!$allowUntimedMatch && $times[0] === []) || ($sameTime && !$sameMerchant))) {
+            if ($sameAmount && ((!$allowUntimedMatch && $times[0] === [] && $charge['time'] !== null) || ($sameTime && !$sameMerchant))) {
                 throw new DomainException("Coincidencia ambigua con el crédito #{$credit->id}. Revisa el comercio y la hora.");
             }
             if ($sameTime && $sameMerchant) {
@@ -212,14 +243,110 @@ class CreditStatementImportService
         return [$rows, $missing];
     }
 
-    private function registerStatement(array $batch, string $mode): array
+    private function reconcile(array $batch, string $mode): array
     {
         $owner = User::where('email', config('finance.owner_email'))->lockForUpdate()->sole();
         $account = Account::where('user_id', $owner->id)->where('is_active', true)
             ->where('name', $batch['account'])->lockForUpdate()->sole();
+        $credits = $this->lockedCredits($owner, $account);
+        $next = $batch['next_cycle'] ?? null;
+        [$moves, $transfer] = $next
+            ? $this->prepareMoves($credits, $batch['due_date'], $next, $mode)
+            : [[], 0];
+
+        $result = $this->registerStatement($batch, $mode, $owner, $account, $credits, -$transfer);
+        if ($next) {
+            $following = $this->registerStatement($next, $mode, $owner, $account, $credits, $transfer);
+            $chargeIds = array_column(array_merge($result['charges'], $following['charges']), 'id');
+            if (array_intersect($chargeIds, array_column($moves, 'id'))) {
+                throw new DomainException('Una compra trasladada también figura entre los cargos.');
+            }
+            $result['next_cycle'] = $following + ['moves' => $moves];
+        }
+
+        if ($mode === 'apply' && $transfer > 0) {
+            $byId = $credits->keyBy('id');
+            $period = Carbon::parse($next['due_date'])->startOfMonth();
+            foreach ($moves as $move) {
+                if ($move['result'] !== 'moved') {
+                    continue;
+                }
+                $credit = $byId->get($move['id']);
+                $credit->update(['first_due_month' => $period]);
+                $credit->installments->sole()->update(['period_month' => $period, 'due_date' => $next['due_date']]);
+            }
+        }
+
+        if ($mode === 'apply') {
+            // Se releen los dos cortes dentro de la misma transacción, incluso si solo hubo traslados.
+            $saved = $this->lockedCredits($owner, $account);
+            $result['after_cents'] = $this->confirmedBalance($saved, $batch);
+            if ($next) {
+                $result['next_cycle']['after_cents'] = $this->confirmedBalance($saved, $next);
+            }
+        }
+
+        return $result;
+    }
+
+    private function confirmedBalance(Collection $saved, array $cycle): int
+    {
+        $after = $this->cycleCents($saved, Carbon::parse($cycle['due_date'])->startOfMonth());
+        if ($after !== $cycle['expected_balance_cents']) {
+            throw new DomainException('El saldo guardado difiere del conciliado. Se revirtió el lote.');
+        }
+
+        return $after;
+    }
+
+    private function prepareMoves(Collection $credits, string $from, array $next, string $mode): array
+    {
+        $byId = $credits->keyBy('id');
+        $ids = array_column($next['moves'], 'id');
+        $rows = [];
+        $transfer = 0;
+        $installmentIds = [];
+        foreach ($next['moves'] as $move) {
+            $credit = $byId->get($move['id']);
+            $amount = $this->decimalAmount($move['amount_cents']);
+            if (!$credit || $credit->name !== $move['name'] || $credit->purchase_date->toDateString() !== $move['date']
+                || $credit->total_amount !== $amount || $credit->status !== 'active' || !$credit->is_manual_schedule
+                || (int) $credit->months !== 1 || $credit->installments->count() !== 1 || $credit->freePayments->isNotEmpty()) {
+                throw new DomainException('Revisa la compra a una sola cuota y el folio indicado para el cambio de corte.');
+            }
+            $item = $credit->installments->sole();
+            $installmentIds[] = $item->id;
+            $due = $item->due_date?->toDateString();
+            $month = $item->due_date?->copy()->startOfMonth()->toDateString();
+            if (!in_array($due, [$from, $next['due_date']], true) || $credit->first_due_month?->toDateString() !== $month
+                || $item->period_month?->toDateString() !== $month || (int) $item->user_id !== (int) $credit->user_id
+                || (int) $item->installment_number !== 1 || $item->amount !== $amount || $item->paid_amount !== '0.00'
+                || $item->status !== 'pending' || $item->movement_id !== null || $item->paid_on !== null) {
+                throw new DomainException('Solo se trasladan cuotas únicas pendientes y sin pagos en el corte indicado.');
+            }
+            $outcome = 'existing';
+            if ($due === $from) {
+                if ($mode === 'verify') {
+                    throw new DomainException('Quedan compras por trasladar al siguiente corte.');
+                }
+                $transfer += $move['amount_cents'];
+                $outcome = $mode === 'apply' ? 'moved' : 'pending';
+            }
+            $rows[] = $move + ['result' => $outcome];
+        }
+        if (PlannedPayment::whereIn('credit_purchase_id', $ids)->orWhereIn('credit_installment_id', $installmentIds)->lockForUpdate()->first()
+            || CardRefund::whereIn('reference_credit_purchase_id', $ids)->lockForUpdate()->first()
+            || CreditPaymentCorrection::whereIn('charge_credit_purchase_id', $ids)->lockForUpdate()->first()) {
+            throw new DomainException('La compra ya está vinculada a un plan, una devolución o una corrección.');
+        }
+
+        return [$rows, $transfer];
+    }
+
+    private function registerStatement(array $batch, string $mode, User $owner, Account $account, Collection $credits, int $adjustment): array
+    {
         $due = $batch['due_date'];
         $month = Carbon::parse($due)->startOfMonth();
-        $credits = $this->lockedCredits($owner, $account);
         $byDate = $credits->groupBy(fn ($credit) => $credit->purchase_date->toDateString());
         $before = $this->cycleCents($credits, $month);
         $missing = [];
@@ -245,7 +372,7 @@ class CreditStatementImportService
                 'result' => $found ? 'existing' : 'missing'];
         }
         [$refundRows, $missingRefunds] = $this->prepareRefunds($batch['refunds'] ?? [], $owner, $account, $month, $byDate);
-        $projected = $before + array_sum(array_column($missing, 'amount_cents'))
+        $projected = $before + $adjustment + array_sum(array_column($missing, 'amount_cents'))
             - array_sum(array_map(fn ($refund) => $refund['input']['amount_cents'], $missingRefunds));
         if ($projected !== $batch['expected_balance_cents']) {
             throw new DomainException("Saldo calculado de {$projected} centavos. Saldo esperado de {$batch['expected_balance_cents']} centavos.");
@@ -253,11 +380,11 @@ class CreditStatementImportService
         if ($mode === 'verify' && ($missing !== [] || $missingRefunds !== [])) {
             throw new DomainException('Aún faltan operaciones del lote en la cuenta.');
         }
-        $after = $before;
         if ($mode === 'apply' && ($missing !== [] || $missingRefunds !== [])) {
             foreach ($missing as $index => $charge) {
                 $amount = $this->decimalAmount($charge['amount_cents']);
-                $notes = "{$charge['merchant']}. Operación del {$charge['date']} a las {$charge['time']}.";
+                $notes = "{$charge['merchant']}. Operación del {$charge['date']}";
+                $notes .= $charge['time'] !== null ? " a las {$charge['time']}." : '. Hora no indicada en el estado de cuenta.';
                 if ($charge['processing']) {
                     $notes .= ' Por procesar en la captura.';
                 }
@@ -283,14 +410,11 @@ class CreditStatementImportService
                 $refundRows[$index]['id'] = $recorded->id;
                 $refundRows[$index]['result'] = 'created';
             }
-            $after = $this->cycleCents($this->lockedCredits($owner, $account), $month);
-            if ($after !== $projected) {
-                throw new DomainException('El saldo guardado difiere del conciliado. Se revirtió el lote.');
-            }
         }
 
         return ['mode' => $mode, 'before_cents' => $before, 'projected_cents' => $projected,
-            'after_cents' => $after, 'expected_balance_cents' => $batch['expected_balance_cents'], 'charges' => $rows]
+            'after_cents' => $before, 'expected_balance_cents' => $batch['expected_balance_cents'], 'charges' => $rows]
+            + (isset($batch['moves']) ? ['due_date' => $due] : [])
             + (array_key_exists('refunds', $batch) ? ['refunds' => $refundRows] : []);
     }
 }

@@ -1160,6 +1160,56 @@ omite ese objeto y describe la evidencia. La devolución aparece en
 **Créditos → Devoluciones de tarjeta** y reduce el pendiente del mes indicado
 por `due_date`. El pago original conserva su importe y su fecha.
 
+### Compras que el banco pasó al siguiente corte
+
+Desde la versión 2.24.0, si el banco incluye en el corte siguiente una compra
+que ya se había registrado, conserva la fecha de operación y el folio. Comprueba
+en el detalle de **ambos** estados de cuenta qué cargos cambiaron de mes.
+La leyenda «por procesar» por sí sola no determina el corte. Recupera los
+folios con `--verify` del lote de origen o desde el detalle de Créditos.
+
+Ejemplo ficticio de una caseta de $18.75 que era el único pendiente del
+primer corte. El banco la pasó al mes siguiente y cobró $1.50 de impuesto
+sin indicar la hora. El siguiente mes partía de cero.
+
+```json
+{
+  "account": "Tarjeta de ejemplo",
+  "due_date": "2030-12-27",
+  "expected_balance_cents": 150,
+  "charges": [{
+    "date": "2030-12-14", "time": null, "name": "Impuesto de ejemplo",
+    "merchant": "Impuesto de ejemplo", "category": "Crédito / tarjeta",
+    "amount_cents": 150, "processing": false
+  }],
+  "next_cycle": {
+    "due_date": "2031-01-27",
+    "expected_balance_cents": 1875,
+    "moves": [
+      {"id": 123, "date": "2030-12-13", "name": "Caseta de ejemplo 13/12 16:30", "amount_cents": 1875}
+    ],
+    "charges": []
+  }
+}
+```
+
+- En `moves` usa el folio de la compra, su nombre exacto en Finanzas,
+  la fecha original y el importe completo en centavos. El cliente comprueba
+  los meses consecutivos y los folios. El servidor exige la misma cuenta,
+  cuota única manual pendiente, sin pagos ni vínculos con planes, correcciones
+  o devoluciones. Conserva la compra, sus notas y la cuota. Actualiza únicamente
+  el mes de vencimiento de la compra y el periodo y vencimiento de la cuota.
+- Cada lista `charges` admite compras adicionales para su propio corte.
+  Si el banco omite la hora, usa `"time": null` y comprueba que el cargo se
+  identifique sin ambigüedad. Evita incluir una compra trasladada en estas
+  listas. Las devoluciones se concilian aparte.
+- En `--preview` compara cada `before_cents` y `projected_cents` con el
+  pendiente anterior y con el banco. Los traslados por aplicar dicen `pending`.
+  Al usar `--apply`, una sola transacción verifica ambos saldos y se revierte
+  completa ante una diferencia. Los traslados realizados dicen `moved`.
+  En `--verify` deben aparecer como `existing` con los mismos folios.
+  Confirma los dos saldos con una nueva lectura del asesor.
+
 ### Antecedente y continuidad
 
 El 3 de diciembre de 2026 se verificó una carga puntual en el servidor. Un

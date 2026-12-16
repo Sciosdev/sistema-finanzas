@@ -1,4 +1,4 @@
-"""Registra compras y devoluciones en Finanzas con una autorización limitada al lote."""
+"""Concilia compras, cambios de corte y devoluciones con una autorización limitada al lote."""
 
 import argparse
 import base64
@@ -28,6 +28,8 @@ BATCH_FIELDS = {"account", "due_date", "expected_balance_cents", "charges"}
 CHARGE_FIELDS = {"date", "time", "merchant", "name", "category", "amount_cents", "processing"}
 REFUND_FIELDS = {"reference", "date", "amount_cents", "description", "notes"}
 PURCHASE_FIELDS = {"date", "time", "merchant", "amount_cents"}
+NEXT_FIELDS = {"due_date", "expected_balance_cents", "charges", "moves"}
+MOVE_FIELDS = {"id", "date", "name", "amount_cents"}
 
 
 class OperationError(Exception):
@@ -81,26 +83,41 @@ def read_batch(stream):
     if len(raw) > LIMIT:
         raise OperationError("El lote supera 256 KiB.")
     batch = read_json(raw)
-    if not isinstance(batch, dict) or batch.keys() not in (BATCH_FIELDS, BATCH_FIELDS | {"refunds"}):
+    if (not isinstance(batch, dict)
+            or batch.keys() not in (BATCH_FIELDS, BATCH_FIELDS | {"refunds"}, BATCH_FIELDS | {"next_cycle"})):
         raise OperationError("Revisa los campos del lote en el manual de Finanzas.")
     if not valid_text(batch["account"]) or not valid_date(batch["due_date"]):
         raise OperationError("La cuenta o la fecha de vencimiento es inválida.")
     if not valid_cents(batch["expected_balance_cents"], 0):
         raise OperationError("El saldo esperado debe expresarse en centavos enteros.")
-    charges = batch["charges"]
     refunds = batch.get("refunds", [])
-    if not isinstance(charges, list) or not isinstance(refunds, list) or not 1 <= len(charges) + len(refunds) <= 200:
+    if not isinstance(batch["charges"], list) or not isinstance(refunds, list):
+        raise OperationError("Las compras y devoluciones deben ser listas.")
+    validate_charges(batch)
+    count = len(batch["charges"]) + len(refunds)
+    if "next_cycle" in batch:
+        following = batch["next_cycle"]
+        if (not isinstance(following, dict) or following.keys() != NEXT_FIELDS
+                or not valid_date(following["due_date"]) or not valid_cents(following["expected_balance_cents"], 0)
+                or not isinstance(following["charges"], list) or not isinstance(following["moves"], list)
+                or not following["moves"]):
+            raise OperationError("Revisa los datos del siguiente corte.")
+        source = date.fromisoformat(batch["due_date"])
+        target = date.fromisoformat(following["due_date"])
+        if (target.year - source.year) * 12 + target.month - source.month != 1:
+            raise OperationError("Los vencimientos deben ser de meses consecutivos.")
+        count += len(following["charges"]) + len(following["moves"])
+        ids = set()
+        for move in following["moves"]:
+            if (not isinstance(move, dict) or move.keys() != MOVE_FIELDS or type(move["id"]) is not int
+                    or move["id"] < 1 or move["id"] in ids or not valid_text(move["name"])
+                    or not valid_date(move["date"]) or move["date"] > batch["due_date"]
+                    or not valid_cents(move["amount_cents"], 1)):
+                raise OperationError("Revisa los folios, fechas, conceptos e importes a trasladar.")
+            ids.add(move["id"])
+        validate_charges(following)
+    if not 1 <= count <= 200:
         raise OperationError("El lote debe contener entre 1 y 200 operaciones.")
-    for index, charge in enumerate(charges, 1):
-        if not isinstance(charge, dict) or charge.keys() != CHARGE_FIELDS:
-            raise OperationError(f"Faltan o sobran campos en la compra {index}.")
-        valid = (all(valid_text(charge[key]) for key in ("merchant", "name", "category"))
-                 and valid_date(charge["date"]) and charge["date"] <= batch["due_date"]
-                 and valid_time(charge["time"])
-                 and valid_cents(charge["amount_cents"], 1)
-                 and type(charge["processing"]) is bool)
-        if not valid:
-            raise OperationError(f"Revisa fecha, hora, conceptos, centavos y estado de la compra {index}.")
     references = set()
     for index, refund in enumerate(refunds, 1):
         if not isinstance(refund, dict) or refund.keys() not in (REFUND_FIELDS, REFUND_FIELDS | {"purchase"}):
@@ -124,6 +141,19 @@ def read_batch(stream):
     if len(body) > LIMIT:
         raise OperationError("El cuerpo UTF-8 supera 256 KiB.")
     return batch, body
+
+
+def validate_charges(cycle):
+    for index, charge in enumerate(cycle["charges"], 1):
+        if not isinstance(charge, dict) or charge.keys() != CHARGE_FIELDS:
+            raise OperationError(f"Faltan o sobran campos en la compra {index}.")
+        valid = (all(valid_text(charge[key]) for key in ("merchant", "name", "category"))
+                 and valid_date(charge["date"]) and charge["date"] <= cycle["due_date"]
+                 and (charge["time"] is None or valid_time(charge["time"]))
+                 and valid_cents(charge["amount_cents"], 1)
+                 and type(charge["processing"]) is bool)
+        if not valid:
+            raise OperationError(f"Revisa fecha, hora, conceptos, centavos y estado de la compra {index}.")
 
 
 def ftps_settings():
@@ -250,6 +280,8 @@ def verified_result(result, mode, batch):
         raise OperationError("El saldo proyectado por Finanzas difiere del esperado.")
     if mode != "preview" and totals["after_cents"] != expected:
         raise OperationError("El saldo registrado difiere del esperado.")
+    if mode == "preview" and totals["before_cents"] != totals["after_cents"]:
+        raise OperationError("El saldo cambió durante la previsualización.")
     outcomes = {"preview": {"existing", "missing"}, "apply": {"existing", "created"}, "verify": {"existing"}}
     receipt = {"mode": mode, **totals}
     for group in ("charges", "refunds"):
@@ -262,7 +294,7 @@ def verified_result(result, mode, batch):
         identity = ("date", "time", "name", "amount_cents") if group == "charges" else ("date", "reference", "amount_cents")
         for actual, sent in zip(returned, batch[group]):
             if (not isinstance(actual, dict) or type(actual.get("amount_cents")) is not int
-                    or not all(actual.get(k) == sent[k] for k in identity)):
+                    or not all(k in actual and actual[k] == sent[k] for k in identity)):
                 raise OperationError("Una operación de la respuesta difiere del lote enviado.")
             outcome = actual.get("result")
             if type(outcome) is not str or outcome not in outcomes[mode]:
@@ -281,6 +313,30 @@ def verified_result(result, mode, batch):
                     raise OperationError("No se pudo verificar la compra de origen.")
                 row.update(reference=sent["reference"], original_credit_id=original)
             receipt[group].append(row)
+    if "next_cycle" in batch:
+        following = batch["next_cycle"]
+        reported = result.get("next_cycle")
+        verified = verified_result(reported, mode, following)
+        moves = reported.get("moves")
+        if (reported.get("due_date") != following["due_date"] or not isinstance(moves, list)
+                or len(moves) != len(following["moves"])):
+            raise OperationError("El vencimiento o los traslados difieren del lote.")
+        verified.update(due_date=reported["due_date"], moves=[])
+        valid_states = {"preview": {"existing", "pending"}, "apply": {"existing", "moved"}, "verify": {"existing"}}
+        transferred = 0
+        for actual, sent in zip(moves, following["moves"]):
+            if (not isinstance(actual, dict) or type(actual.get("id")) is not int
+                    or type(actual.get("amount_cents")) is not int or not all(actual.get(k) == sent[k] for k in MOVE_FIELDS)
+                    or not isinstance(actual.get("result"), str) or actual["result"] not in valid_states[mode]):
+                raise OperationError("Un traslado no corresponde a la compra autorizada.")
+            if actual["result"] != "existing":
+                transferred += sent["amount_cents"]
+            verified["moves"].append({k: actual[k] for k in ("id", "amount_cents", "result")})
+        for cycle, difference in ((receipt, -transferred), (verified, transferred)):
+            added = sum(c["amount_cents"] for c in cycle["charges"] if c["result"] != "existing")
+            if cycle["before_cents"] + difference + added != cycle["projected_cents"]:
+                raise OperationError("Los cargos y traslados no explican el saldo de ambos cortes.")
+        receipt["next_cycle"] = verified
     return receipt
 
 
