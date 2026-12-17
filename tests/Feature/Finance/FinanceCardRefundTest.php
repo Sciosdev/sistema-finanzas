@@ -109,6 +109,22 @@ it('records each actual refund without cash and reduces only the selected card a
     expect(round($obligations->where('source', 'credit')->sum('amount_due'), 2))->toBe(4117.76);
 });
 
+it('identifies installments covered by refunds in planned flow without adding cash', function (int $advance, string $origin) {
+    $user = makeFinanceOwner(User::factory()->create());
+    $card = refundAccount($user);
+    $credit = refundCredit($user, $card, ['2026-10' => 100]);
+    if ($advance > 0) {
+        app(CreditFreePaymentService::class)->createFreePayment($credit, Carbon::parse('2026-09-25'), $advance);
+    }
+    recordOctoberRefund($user, $card, 100 - $advance);
+
+    $this->actingAs($user)->get(route('finance.planned.index', ['month' => '2026-10']))->assertOk()
+        ->assertSee('data-planned-row data-status="paid"', false)
+        ->assertSee($origin)
+        ->assertDontSee('Pagar en Créditos');
+    expect((float) Movement::sum('amount'))->toBe((float) $advance);
+})->with([[0, 'Cubierta con devolución'], [25, 'Cubierta con abonos y devolución']]);
+
 it('keeps a refund anchored after paying only the remaining cash', function () {
     $user = User::factory()->create();
     $nu = refundAccount($user);

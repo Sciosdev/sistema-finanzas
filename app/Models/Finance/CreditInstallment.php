@@ -57,6 +57,13 @@ class CreditInstallment extends Model
         return $this->hasOne(PlannedPayment::class, 'credit_installment_id');
     }
 
+    // Los abonos y las devoluciones pueden cubrir la cuota sin otro movimiento.
+    public function isEffectivelyPaid(float $amountDue): bool
+    {
+        return $this->status === 'paid'
+            || (in_array($this->status, ['pending', 'overdue'], true) && $amountDue === 0.0);
+    }
+
     public function plannedPaymentDate(): ?Carbon
     {
         // Las cuotas ya pagadas conservan su fecha histórica; la regla del

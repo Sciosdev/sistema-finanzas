@@ -16,6 +16,7 @@ use App\Services\Finance\FinancePeriodPlanService;
 use App\Services\Finance\FinanceSummaryService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
@@ -455,6 +456,76 @@ it('uses the effective amount in the global and per creditor credit summaries', 
         ->and($creditor['next_due'])->toBe(705.30)
         // El pago por selección también ofrece el importe efectivo.
         ->and(round((float) $creditor['pending_installments'][0]['amount'], 2))->toBe(700.0);
+});
+
+it('shows a prepaid installment as paid in planned flow without creating a second payment', function (string $stored, int $day) {
+    $user = makeFinanceOwner(User::factory()->create());
+    $credit = makeCreditWithInstallments($user, [100, 100], '2026-07', $day);
+    $first = $credit->installments()->where('installment_number', 1)->firstOrFail();
+    $first->update(['status' => $stored]);
+    addFreePayment($user, $credit, 100, '2026-07-20');
+
+    $response = $this->actingAs($user)->get(route('finance.planned.index', ['month' => '2026-07']))->assertOk();
+    $section = Str::after($response->getContent(), 'id="mensualidades"');
+    expect($section)->toMatch('/data-planned-row data-status="paid"\s+hidden/')
+        ->toContain('Pagado', 'Cubierta con abonos', 'Ver en Créditos')
+        ->not->toContain('Falta $0.00', 'Vencido hace', 'Crédito vencido', 'Pagar en Créditos')
+        ->and($response->viewData('creditInstallmentSummaries'))->toBeEmpty()
+        ->and($response->viewData('paymentTotals'))->toMatchArray(['pending' => 0.0, 'overdue' => 0.0, 'paid' => 0.0])
+        ->and($first->refresh()->status)->toBe($stored)
+        ->and((float) $first->paid_amount)->toBe(0.0)
+        ->and(Movement::count())->toBe(1)
+        ->and(effectiveDues($credit))->toBe([0.0, 100.0]);
+})->with([['pending', 24], ['overdue', 24], ['pending', 28]]);
+
+it('keeps a covered installment paid in both credit layouts and preserves its advance on edit', function (string $stored) {
+    $user = makeFinanceOwner(User::factory()->create());
+    $credit = makeCreditWithInstallments($user, [100, 100], '2026-07', 24);
+    $first = $credit->installments()->where('installment_number', 1)->firstOrFail();
+    $first->update(['status' => $stored]);
+    addFreePayment($user, $credit, 100, '2026-07-20');
+
+    $details = $this->actingAs($user)->get(route('finance.credits.details', $credit))->assertOk()
+        ->assertDontSee('Registrar pago de mensualidad 1')
+        ->assertSee('Registrar pago de mensualidad 2');
+    foreach (['installment-form-', 'installment-form-m-'] as $prefix) {
+        $form = $prefix.$first->id;
+        $details->assertSee('form="'.$form.'" type="hidden" name="status" value="'.$stored.'"', false)
+            ->assertSee('id="'.$form.'-status" class="badge badge-soft-success">Pagado</output>', false);
+    }
+
+    $this->put(route('finance.credits.installments.update', $first), [
+        'period_month' => '2026-07', 'due_date' => '2026-07-24', 'amount' => 100,
+        'status' => $stored, 'notes' => 'Cubierta',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($first->refresh()->status)->toBe($stored)
+        ->and($first->notes)->toBe('Cubierta')
+        ->and($first->paid_on)->toBeNull()
+        ->and((float) $first->paid_amount)->toBe(0.0)
+        ->and(Movement::count())->toBe(1)
+        ->and(effectiveDues($credit))->toBe([0.0, 100.0]);
+})->with(['pending', 'overdue']);
+
+it('keeps skipped installments out of the paid filter even with zero due', function () {
+    $user = makeFinanceOwner(User::factory()->create());
+    $credit = makeCreditWithInstallments($user, [100], '2026-07', 24);
+    $credit->installments()->update(['status' => 'skipped']);
+
+    $this->actingAs($user)->get(route('finance.planned.index', ['month' => '2026-07']))->assertOk()
+        ->assertSee('data-planned-row data-status="skipped"', false)
+        ->assertDontSee('data-planned-row data-status="paid"', false)
+        ->assertDontSee('Pagar en Créditos');
+});
+
+it('keeps an overdue cent visible and payable after a partial advance in planned flow', function () {
+    $user = makeFinanceOwner(User::factory()->create());
+    $credit = makeCreditWithInstallments($user, [100, 100], '2026-07', 24);
+    addFreePayment($user, $credit, 99.99, '2026-07-20');
+
+    $response = $this->actingAs($user)->get(route('finance.planned.index', ['month' => '2026-07']))->assertOk();
+    $section = Str::after($response->getContent(), 'id="mensualidades"');
+    expect($section)->toContain('data-planned-row data-status="pending"', 'Falta $0.01', 'Vencido hace 2 días', 'Pagar en Créditos')
+        ->and($response->viewData('paymentTotals'))->toMatchArray(['pending' => 0.01, 'overdue' => 0.01]);
 });
 
 it('shows the effective amount in obligations the planner and the advisor snapshot', function () {

@@ -690,7 +690,7 @@ class CreditPurchaseController extends Controller
             'period_month' => ['required', 'date_format:Y-m'],
             'due_date' => ['nullable', 'date'],
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'status' => ['required', Rule::in(['pending', 'paid'])],
+            'status' => ['required', Rule::in($installment->status === 'overdue' ? ['pending', 'paid', 'overdue'] : ['pending', 'paid'])],
             'paid_on' => ['nullable', 'date'],
             'notes' => ['nullable', 'string'],
         ]);

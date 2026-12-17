@@ -154,19 +154,22 @@ class FinanceSummaryService
             ->where('user_id', $user->id)
             ->whereNull('credit_installment_id')
             ->whereBetween('period_month', [$start->toDateString(), $end->toDateString()])
-            ->get()
-            ->map(fn (PlannedPayment $payment) => $this->plannedObligation($payment))
-            ->toBase();
+            ->get();
 
         $credits = CreditInstallment::with(['plannedPayment', 'creditPurchase.account', 'creditPurchase.category', 'creditPurchase.freePayments', 'creditPurchase.installments'])
             ->where('user_id', $user->id)
             ->whereBetween('period_month', [$start->toDateString(), $end->toDateString()])
-            ->get()
-            ->map(fn (CreditInstallment $installment) => $this->creditObligation($installment))
-            ->toBase();
+            ->get();
 
-        return $planned
-            ->merge($credits)
+        return $this->obligationsFor($planned, $credits);
+    }
+
+    /** Usa las mismas filas para el detalle, los filtros y los totales del mes. */
+    public function obligationsFor(Collection $payments, Collection $installments): Collection
+    {
+        return $payments->toBase()
+            ->map(fn (PlannedPayment $payment) => $this->plannedObligation($payment))
+            ->merge($installments->toBase()->map(fn (CreditInstallment $installment) => $this->creditObligation($installment)))
             ->sort(function (array $left, array $right) {
                 $dateCompare = ($left['due_date']?->timestamp ?? PHP_INT_MAX) <=> ($right['due_date']?->timestamp ?? PHP_INT_MAX);
 
@@ -424,17 +427,29 @@ class FinanceSummaryService
         $amount = (float) $installment->amount;
         $paidAmount = (float) $installment->paid_amount;
         $isSkipped = $installment->status === 'skipped';
-        $isPaid = $installment->status === 'paid';
-        // Lo que realmente falta: lo contratado menos lo pagado en dinero menos
-        // los abonos libres que le tocaron a esta mensualidad.
-        $freeApplied = $credit ? ($this->creditSchedule->allocationFor($credit)[$installment->id] ?? 0.0) : 0.0;
-        $amountDue = $isSkipped || $isPaid ? 0.0 : $this->money(max(0, $amount - $paidAmount - $freeApplied));
+        $freeApplied = $this->creditSchedule->freePaymentApplied($installment);
+        $amountDue = $this->creditSchedule->effectivePending($installment);
+        $isPaid = $installment->isEffectivelyPaid($amountDue);
         $isPending = in_array($installment->status, ['pending', 'overdue'], true) && $amountDue > 0;
         $isOverdue = $isPending && (
             $installment->status === 'overdue'
             || ($dueDate && $dueDate->copy()->startOfDay()->lt(today()->startOfDay()))
         );
-        $status = $isOverdue ? 'overdue' : $installment->status;
+        $status = match (true) {
+            $isPaid => 'paid',
+            $isOverdue => 'overdue',
+            default => $installment->status,
+        };
+        $originDetail = $this->originDetail($status, (bool) $installment->movement_id);
+        if ($isPaid && $installment->status !== 'paid' && $freeApplied > 0) {
+            $refund = $credit->freePayments->where('payment_type', 'refund')
+                ->where('target_installment_id', $installment->id)->sum('amount_applied');
+            $originDetail = match (true) {
+                $refund <= 0 => 'Cubierta con abonos',
+                $this->money($refund) >= $freeApplied => 'Cubierta con devolución',
+                default => 'Cubierta con abonos y devolución',
+            };
+        }
         $months = $credit?->months ?? '-';
         $creditFreePaid = $credit ? (float) $credit->freePayments->where('payment_type', '!=', 'refund')->sum('amount_applied') : 0.0;
         $creditRefunded = $credit ? (float) $credit->freePayments->where('payment_type', 'refund')->sum('amount_applied') : 0.0;
@@ -473,7 +488,7 @@ class FinanceSummaryService
             'credit_balance_due' => $creditBalanceDue,
             'kind' => 'Crédito',
             'origin' => 'Crédito',
-            'origin_detail' => $this->originDetail($status, (bool) $installment->movement_id),
+            'origin_detail' => $originDetail,
             'is_pending' => $isPending,
             'is_overdue' => $isOverdue,
             'is_paid' => $isPaid,

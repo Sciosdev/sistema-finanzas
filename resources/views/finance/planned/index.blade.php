@@ -11,6 +11,11 @@
     $statusClasses = ['paid' => 'badge-soft-success', 'overdue' => 'badge-soft-danger', 'skipped' => 'badge-soft-secondary'];
     $expenseMovements = $expenseMovements ?? collect();
     $creditInstallmentSummaries = $creditInstallmentSummaries ?? collect();
+    $creditOriginLabel = fn ($obligation) => match ($obligation['status']) {
+        'paid' => $obligation['origin_detail'],
+        'overdue' => 'Crédito vencido',
+        default => 'Crédito',
+    };
     $movementCandidatesForPayment = function ($payment) use ($expenseMovements) {
         return $expenseMovements
             ->sortBy(function ($movement) use ($payment) {
@@ -119,7 +124,7 @@
         $installmentCandidates = $payment->credit_installment_id || $payment->credit_purchase_id
             || ($payment->is_credit && $payment->status === 'paid')
             ? collect()
-            : $creditInstallments->filter(function ($installment) use ($payment, $linkedInstallmentIds, $creditInstallmentDue) {
+            : $creditInstallments->filter(function ($installment) use ($payment, $linkedInstallmentIds, $creditObligations) {
                 if (in_array($installment->id, $linkedInstallmentIds, true)
                     || abs((float) $installment->amount - (float) $payment->amount) >= 0.005) {
                     return false;
@@ -128,7 +133,7 @@
                 if ($payment->status === 'paid' && $payment->movement?->source === 'planned_payment') {
                     return in_array($installment->status, ['pending', 'overdue'], true)
                         && (float) $installment->paid_amount == 0
-                        && abs((float) ($creditInstallmentDue[$installment->id] ?? 0) - (float) $payment->amount) < 0.005;
+                        && abs($creditObligations[$installment->id]['amount_due'] - (float) $payment->amount) < 0.005;
                 }
 
                 if (in_array($payment->status, ['pending', 'overdue'], true)
@@ -141,7 +146,7 @@
                     && in_array($installment->status, ['pending', 'overdue'], true)
                     && ! $payment->movement_id && ! $installment->movement_id
                     && (float) $payment->paid_amount == 0 && (float) $installment->paid_amount == 0
-                    && abs((float) ($creditInstallmentDue[$installment->id] ?? 0) - (float) $payment->amount) < 0.005;
+                    && abs($creditObligations[$installment->id]['amount_due'] - (float) $payment->amount) < 0.005;
             })->values();
     @endphp
     <div class="modal fade" id="planned-payment-actions-{{ $payment->id }}" tabindex="-1" aria-labelledby="planned-payment-actions-{{ $payment->id }}-label" aria-hidden="true">
@@ -853,24 +858,9 @@
                         @php
                             $credit = $installment->creditPurchase;
                             $plannedDue = $installment->plannedPaymentDate();
-                            $effectiveDue = $installment->effectiveDueDate();
-                            $overdue = in_array($installment->status, ['pending', 'overdue'], true)
-                                && (
-                                    $installment->status === 'overdue'
-                                    || ($effectiveDue && $effectiveDue->copy()->startOfDay()->lt(today()->startOfDay()))
-                                );
-                            $displayStatus = $overdue ? 'overdue' : $installment->status;
-                            $originLabel = match (true) {
-                                $installment->status === 'paid' && (bool) $installment->movement_id => 'Pagado/vinculado',
-                                $installment->status === 'paid' => 'Pagado/registrado',
-                                $overdue => 'Crédito vencido',
-                                default => 'Crédito',
-                            };
-                            $originClass = match (true) {
-                                $installment->status === 'paid' => 'badge-soft-success',
-                                $overdue => 'badge-soft-danger',
-                                default => 'badge-soft-primary',
-                            };
+                            $obligation = $creditObligations[$installment->id];
+                            $effectiveDue = $obligation['due_date'];
+                            $displayStatus = $obligation['status'];
                         @endphp
                         <tr data-planned-row data-status="{{ $filterStatus($displayStatus) }}" @if ($filterStatus($displayStatus) !== $initialFilter) hidden @endif>
                             <td data-flow-label="Vence">{{ $effectiveDue?->format('Y-m-d') ?? '-' }}</td>
@@ -883,9 +873,8 @@
                             <td data-flow-label="Categoría">{{ $credit?->category?->name ?? '-' }}</td>
                             <td data-flow-label="Monto" class="text-end">
                                 {{ $money($installment->amount) }}
-                                @php $installmentDue = (float) ($creditInstallmentDue[$installment->id] ?? 0); @endphp
-                                @if (in_array($installment->status, ['pending', 'overdue'], true) && $installmentDue < (float) $installment->amount - 0.005)
-                                    <small class="d-block text-info">Falta {{ $money($installmentDue) }} (abonos libres aplicados)</small>
+                                @if ($obligation['is_pending'] && $obligation['amount_due'] < $obligation['amount'])
+                                    <small class="d-block text-info">Falta {{ $money($obligation['amount_due']) }}</small>
                                 @endif
                             </td>
                             <td data-flow-label="Pronto pago">
@@ -903,7 +892,7 @@
                                 </span>
                             </td>
                             <td data-flow-label="Origen">
-                                <span class="badge {{ $originClass }}">{{ $originLabel }}</span>
+                                <span class="badge {{ $statusClasses[$displayStatus] ?? 'badge-soft-primary' }}">{{ $creditOriginLabel($obligation) }}</span>
                             </td>
                             <td data-flow-label="Acciones" class="text-end">
                                 <button type="button" class="btn btn-sm btn-outline-primary w-100" style="min-width: 118px" data-bs-toggle="modal" data-bs-target="#credit-installment-actions-{{ $installment->id }}">
@@ -930,25 +919,14 @@
 @foreach ($creditInstallments as $installment)
     @php
         $credit = $installment->creditPurchase;
-        $possiblePlannedPayment = $payments->first(fn ($planned) => ! $planned->credit_installment_id
+        $obligation = $creditObligations[$installment->id];
+        $displayStatus = $obligation['status'];
+        $possiblePlannedPayment = $obligation['is_pending'] ? $payments->first(fn ($planned) => ! $planned->credit_installment_id
             && $planned->status === 'paid'
             && $planned->movement?->source === 'planned_payment'
             && $planned->period_month?->isSameMonth($installment->period_month)
-            && abs((float) $planned->amount - (float) $installment->amount) < 0.005);
+            && abs((float) $planned->amount - (float) $installment->amount) < 0.005) : null;
         $plannedDue = $installment->plannedPaymentDate();
-        $effectiveDue = $installment->effectiveDueDate();
-        $overdue = in_array($installment->status, ['pending', 'overdue'], true)
-            && (
-                $installment->status === 'overdue'
-                || ($effectiveDue && $effectiveDue->copy()->startOfDay()->lt(today()->startOfDay()))
-            );
-        $displayStatus = $overdue ? 'overdue' : $installment->status;
-        $originLabel = match (true) {
-            $installment->status === 'paid' && (bool) $installment->movement_id => 'Pagado/vinculado',
-            $installment->status === 'paid' => 'Pagado/registrado',
-            $overdue => 'Credito vencido',
-            default => 'Credito',
-        };
     @endphp
     <div class="modal fade" id="credit-installment-actions-{{ $installment->id }}" tabindex="-1" aria-labelledby="credit-installment-actions-{{ $installment->id }}-label" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
@@ -966,9 +944,8 @@
                             <div class="col-md-4">
                                 <span class="text-muted small d-block">Monto</span>
                                 <span class="fw-semibold">{{ $money($installment->amount) }}</span>
-                                @php $installmentDue = (float) ($creditInstallmentDue[$installment->id] ?? 0); @endphp
-                                @if (in_array($installment->status, ['pending', 'overdue'], true) && $installmentDue < (float) $installment->amount - 0.005)
-                                    <small class="d-block text-info">Falta {{ $money($installmentDue) }}</small>
+                                @if ($obligation['is_pending'] && $obligation['amount_due'] < $obligation['amount'])
+                                    <small class="d-block text-info">Falta {{ $money($obligation['amount_due']) }}</small>
                                 @endif
                             </div>
                             <div class="col-md-4">
@@ -992,12 +969,12 @@
                             </div>
                             <div class="col-md-4">
                                 <span class="text-muted small d-block">Origen</span>
-                                <span>{{ $originLabel }}</span>
+                                <span>{{ $creditOriginLabel($obligation) }}</span>
                             </div>
                         </div>
                     </div>
 
-                    @if (in_array($installment->status, ['pending', 'overdue'], true))
+                    @if ($obligation['is_pending'])
                         @if ($possiblePlannedPayment)
                             <div class="alert alert-info mb-3">
                                 Posible pago ya registrado en Flujo planeado: <strong>{{ $possiblePlannedPayment->name }}</strong> ({{ $money($possiblePlannedPayment->amount) }}).
@@ -1005,14 +982,14 @@
                             </div>
                         @endif
                         <p class="text-muted small">Esta cuota se paga en Créditos. Al pagarla, Flujo planeado se actualiza automáticamente.</p>
-                    @elseif ($installment->status === 'paid')
+                    @elseif ($obligation['is_paid'])
                         <div class="alert alert-success mb-3">
-                            Esta mensualidad ya está marcada como pagada.
+                            Esta mensualidad ya está cubierta.
                         </div>
                     @endif
 
                     <a href="{{ route('finance.credits.index') }}#credit-{{ $credit?->id }}" class="btn btn-outline-primary w-100">
-                        <i data-lucide="credit-card" class="me-1"></i>{{ in_array($installment->status, ['pending', 'overdue'], true) ? 'Pagar en Créditos' : 'Ver en Créditos' }}
+                        <i data-lucide="credit-card" class="me-1"></i>{{ $obligation['is_pending'] ? 'Pagar en Créditos' : 'Ver en Créditos' }}
                     </a>
                 </div>
             </div>

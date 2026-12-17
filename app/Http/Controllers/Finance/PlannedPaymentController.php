@@ -65,9 +65,9 @@ class PlannedPaymentController extends Controller
             ->orderBy('installment_number')
             ->get();
 
-        $paymentTotals = $this->summaryService->obligationTotals(
-            $this->summaryService->monthObligations($user, $start, $end)
-        );
+        $obligations = $this->summaryService->obligationsFor($payments, $creditInstallments);
+        $creditObligations = $obligations->where('source', 'credit')->keyBy('id');
+        $paymentTotals = $this->summaryService->obligationTotals($obligations);
         $accounts = $this->accountsFor($user);
         $creditAccounts = $accounts
             ->filter(fn ($account) => in_array($account->type, ['card', 'credit'], true))
@@ -100,12 +100,8 @@ class PlannedPaymentController extends Controller
                 ->whereNotNull('credit_installment_id')
                 ->pluck('credit_installment_id')
                 ->all(),
-            'creditInstallmentSummaries' => $this->creditInstallmentSummaries($creditInstallments),
-            // Pendiente efectivo por mensualidad (ya descontados los abonos
-            // libres), para no mostrar la mensualidad original inflada.
-            'creditInstallmentDue' => $creditInstallments->mapWithKeys(fn (CreditInstallment $installment) => [
-                $installment->id => $this->creditSchedule->effectivePending($installment),
-            ]),
+            'creditInstallmentSummaries' => $this->creditInstallmentSummaries($creditInstallments, $creditObligations),
+            'creditObligations' => $creditObligations,
             'paymentTotals' => $paymentTotals,
             'monthValue' => $start->format('Y-m'),
             'accounts' => $accounts,
@@ -117,22 +113,22 @@ class PlannedPaymentController extends Controller
         ]);
     }
 
-    private function creditInstallmentSummaries(Collection $creditInstallments): Collection
+    private function creditInstallmentSummaries(Collection $creditInstallments, Collection $creditObligations): Collection
     {
         return $creditInstallments
-            ->filter(fn (CreditInstallment $installment) => $installment->status !== 'paid')
+            ->filter(fn (CreditInstallment $installment) => $creditObligations[$installment->id]['is_pending'])
             ->map(fn (CreditInstallment $installment) => [
                 'installment' => $installment,
-                'amount_due' => $this->creditSchedule->effectivePending($installment),
+                'amount_due' => $creditObligations[$installment->id]['amount_due'],
+                'due_date' => $creditObligations[$installment->id]['due_date'],
             ])
-            ->filter(fn (array $row) => $row['amount_due'] > 0)
             ->groupBy(fn (array $row) => $row['installment']->creditPurchase?->account_id ?: 'none')
             ->map(function (Collection $rows) {
                 /** @var CreditInstallment $first */
                 $first = $rows->first()['installment'];
                 $account = $first->creditPurchase?->account;
                 $nextDueDate = $rows
-                    ->map(fn (array $row) => $row['installment']->effectiveDueDate())
+                    ->pluck('due_date')
                     ->filter()
                     ->sortBy(fn (Carbon $date) => $date->timestamp)
                     ->first();

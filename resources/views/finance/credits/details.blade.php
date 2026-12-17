@@ -319,7 +319,8 @@
                                 $rowApplied = (float) ($freeApplied[$installment->id] ?? 0);
                                 $rowRefundApplied = min($rowApplied, (float) $refundApplied->get($installment->id, 0));
                                 $rowFreeApplied = round(max(0, $rowApplied - $rowRefundApplied), 2);
-                                $rowEffective = (float) ($effectiveDue[$installment->id] ?? 0);
+                                $rowEffective = $effectiveDue[$installment->id];
+                                $rowPaid = $installment->isEffectivelyPaid($rowEffective);
                             @endphp
                             <tr data-credit-installment="{{ $installment->id }}">
                                 <td data-credit-label="Mensualidad">{{ $installment->installment_number }}</td>
@@ -347,10 +348,7 @@
                                     @endif
                                 </td>
                                 <td data-credit-label="Estado" style="min-width: 130px;">
-                                    <select form="{{ $installmentFormId }}" name="status" aria-label="Estado de mensualidad {{ $installment->installment_number }}" class="form-select form-select-sm">
-                                        <option value="pending" @selected($installment->status !== 'paid')>Pendiente</option>
-                                        <option value="paid" @selected($installment->status === 'paid')>Pagado</option>
-                                    </select>
+                                    @include('finance.credits.installment-status')
                                 </td>
                                 <td data-credit-label="Pagado el" style="min-width: 150px;">
                                     <input form="{{ $installmentFormId }}" type="date" name="paid_on" aria-label="Fecha de pago de mensualidad {{ $installment->installment_number }}" class="form-control form-control-sm" value="{{ $installment->paid_on?->format('Y-m-d') }}">
@@ -361,7 +359,7 @@
                                 <td data-credit-label="Acciones" class="text-end">
                                     <div class="d-inline-flex align-items-center gap-2">
                                         <button form="{{ $installmentFormId }}" type="submit" class="btn btn-sm btn-success" title="Guardar mensualidad" aria-label="Guardar mensualidad {{ $installment->installment_number }}">Guardar</button>
-                                        @if ($installment->status !== 'paid')
+                                        @if ($rowEffective > 0)
                                             <form method="POST" action="{{ route('finance.credits.installments.paid', $installment) }}" class="credit-register">
                                                 <label class="credit-outgoing" hidden for="{{ $installmentFormId }}-account">Cuenta de salida</label>
                                                 @csrf
@@ -403,7 +401,8 @@
                         $rowApplied = (float) ($freeApplied[$installment->id] ?? 0);
                         $rowRefundApplied = min($rowApplied, (float) $refundApplied->get($installment->id, 0));
                         $rowFreeApplied = round(max(0, $rowApplied - $rowRefundApplied), 2);
-                        $rowEffective = (float) ($effectiveDue[$installment->id] ?? 0);
+                        $rowEffective = $effectiveDue[$installment->id];
+                        $rowPaid = $installment->isEffectivelyPaid($rowEffective);
                     @endphp
                     <div data-credit-installment="{{ $installment->id }}" class="finance-mobile-row px-3 py-3 border-bottom">
                         <form id="{{ $installmentFormId }}" method="POST" action="{{ route('finance.credits.installments.update', $installment) }}">
@@ -412,12 +411,12 @@
                         </form>
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <span class="fw-semibold">Mensualidad {{ $installment->installment_number }}</span>
-                            <span class="badge {{ $installment->status === 'paid' ? 'badge-soft-success' : 'badge-soft-secondary' }}">
-                                {{ $installment->status === 'paid' ? 'Pagado' : 'Pendiente' }}
+                            <span class="badge {{ $rowPaid ? 'badge-soft-success' : 'badge-soft-secondary' }}">
+                                {{ $rowPaid ? 'Pagado' : 'Pendiente' }}
                             </span>
                         </div>
                         <div class="small text-muted mb-2">
-                            Pendiente efectivo <span class="fw-semibold text-warning">{{ $money($rowEffective) }}</span>
+                            Saldo pendiente <span class="fw-semibold {{ $rowPaid ? 'text-success' : 'text-warning' }}">{{ $money($rowEffective) }}</span>
                             @if ($rowFreeApplied > 0)
                                 <span class="text-info">(abono libre {{ $money($rowFreeApplied) }})</span>
                             @endif
@@ -441,10 +440,7 @@
                             </div>
                             <div class="col-6">
                                 <label class="form-label small mb-1" for="{{ $installmentFormId }}-status">Estado</label>
-                                <select id="{{ $installmentFormId }}-status" form="{{ $installmentFormId }}" name="status" class="form-select form-select-sm">
-                                    <option value="pending" @selected($installment->status !== 'paid')>Pendiente</option>
-                                    <option value="paid" @selected($installment->status === 'paid')>Pagado</option>
-                                </select>
+                                @include('finance.credits.installment-status')
                             </div>
                             <div class="col-6">
                                 <label class="form-label small mb-1" for="{{ $installmentFormId }}-paid_on">Pagado el</label>
@@ -459,7 +455,7 @@
                             <button form="{{ $installmentFormId }}" type="submit" class="btn btn-sm btn-success flex-grow-1" aria-label="Guardar mensualidad {{ $installment->installment_number }}">
                                 <i data-lucide="save" class="me-1"></i>Guardar
                             </button>
-                            @if ($installment->status !== 'paid')
+                            @if ($rowEffective > 0)
                                 <form method="POST" action="{{ route('finance.credits.installments.paid', $installment) }}" class="credit-register">
                                     <label class="credit-outgoing" hidden for="{{ $installmentFormId }}-account">Cuenta de salida</label>
                                     @csrf

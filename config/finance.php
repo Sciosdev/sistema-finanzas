@@ -4,7 +4,7 @@ return [
     // Versión visible de la app (semver). Fuente única: se muestra en el menú
     // lateral y en el footer. SÚBELA en cada cambio que se despliegue para
     // confirmar a simple vista que el deploy llegó. Ver CLAUDE.md.
-    'version' => '2.24.3',
+    'version' => '2.24.4',
 
     // Vista previa por pestaña. Fuera del laboratorio requiere activación explícita.
     'orbita_enabled' => filter_var(
